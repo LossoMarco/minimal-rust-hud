@@ -1,0 +1,3 @@
+# Eseguibile autonomo: nessun runtime Visual C++ da installare.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
