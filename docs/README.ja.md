@@ -8,7 +8,7 @@ Windowsゲーム向けの軽量オーバーレイ。FPS、温度、使用率、�
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/blocks.png)
+![Blocks](images/overlay.gif)
 
 ![Capsule](images/capsule.png)
 

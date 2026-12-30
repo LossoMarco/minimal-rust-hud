@@ -8,7 +8,7 @@ Ein schlankes Leistungs-Overlay für Windows-Spiele: FPS, Temperaturen, Auslastu
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/blocks.png)
+![Blocks](images/overlay.gif)
 
 ![Capsule](images/capsule.png)
 

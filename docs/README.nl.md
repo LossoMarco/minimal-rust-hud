@@ -8,7 +8,7 @@ Een lichte prestatie-overlay voor Windows-spellen: FPS, temperaturen, gebruik, g
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/blocks.png)
+![Blocks](images/overlay.gif)
 
 ![Capsule](images/capsule.png)
 

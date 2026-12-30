@@ -8,7 +8,7 @@ Lekka nakładka do gier w systemie Windows: FPS, temperatury, użycie, pamięć 
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/blocks.png)
+![Blocks](images/overlay.gif)
 
 ![Capsule](images/capsule.png)
 

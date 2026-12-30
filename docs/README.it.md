@@ -8,7 +8,7 @@ Un overlay leggero per i giochi su Windows: FPS, temperature, utilizzo, memoria 
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/blocks.png)
+![Blocks](images/overlay.gif)
 
 ![Capsule](images/capsule.png)
 
