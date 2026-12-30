@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · **Türkçe** · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Windows oyunları için hafif bir performans katmanı: FPS, sıcaklıklar, kullanım, bellek ve güç.
+Windows oyunları için hafif bir performans katmanı. 1,4 MB'lık tek dosya, kurulum yok.
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
 
-![Capsule](images/overlay-capsule.png)
+## Üç tema
 
-![Blocks](images/overlay.gif)
+**Bloklar**
 
-![Capsule](images/capsule.png)
+![Bloklar](images/overlay-blocks.png)
 
-- Renkleri tamamen düzenlenebilen iki tema: Bloklar ve Kapsül
-- 1 ile 60 saniye arası ortalamalar, minimum ve maksimum ile; FPS her zaman anlıktır
-- İstasyonlardaki Solari panolarından esinlenen yapraklı saat
-- İstediğin konum, boyut ve saydamlık; genişletilebilir canlı grafikler
-- Son oyun oturumunun özeti
-- Enjeksiyon yok: tıklamaları geçiren ayrı bir pencere
+**Kapsül**
 
-![Panel](images/panel.png)
+![Kapsül](images/overlay-capsule.png)
 
-![Panel](images/panel-capsule.png)
+**Solari**. Bir istasyon kalkış panosu. Büyüktür, bu yüzden en güzel ikinci ekranda durur.
 
-## Kurulum
+![Solari](images/overlay-solari.png)
 
-Windows 10 / 11, 64 bit
+<details>
+<summary>Diğer ekran görüntüleri</summary>
 
-1. `hud.exe` dosyasını Releases sayfasından indir veya kendin derle ve aç.
-2. **FPS ve CPU sıcaklığını etkinleştir** düğmesine bas. Uygulama yönetici olarak yeniden başlar; Windows kare saymak için bunu gerektirir.
-3. AMD Ryzen işlemcilerin sıcaklığı ve gücü için **CPU sıcaklığı sürücüsünü yükle** düğmesine bas. Üçüncü taraf bir sürücü olan [PawnIO](https://pawnio.eu) kurulur.
+![Panel, Bloklar](images/panel.png)
 
-## Kısayollar
+![Panel, Kapsül](images/panel-capsule.png)
 
-| | |
+![Panel, Solari](images/panel-solari.png)
+
+![Kapsül](images/capsule.png)
+
+![Solari](images/solari.png)
+
+![Oyun bitince kart](images/card.png)
+
+</details>
+
+## Neler yapar
+
+- **Oyunda**: FPS, kare ritmi, sıcaklıklar, kullanım, bellek, güç, ping ve paket kaybı
+- **Oyundan sonra**: ortalamaların ve seni neyin yavaşlattığına dair tahminle bir kart, ayrıca oturum geçmişi
+- **Saat**: yapraklı, sayaç, alarm ve kapatabileceğin bir tik tak sesiyle
+- **Uyarılar**: sıcaklık, dolu bellek, takılmalar, kayıp paketler. Sen açana kadar kapalıdır
+- **Senin görünümün**: hazır renkler, oyundan alınan renkler, her oyun için ayrı görünüm
+- **Enjeksiyon yok**: tıklamaları geçiren ayrı bir penceredir
+
+## Hızlı kılavuz
+
+1. **Aç.** `hud.exe` dosyasını [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) sayfasından indir ve çalıştır. Windows 10 / 11, 64 bit gerekir. Dosya imzalı değildir, bu yüzden Windows uyarı gösterebilir.
+2. **FPS'yi aç.** **FPS ve CPU sıcaklığını etkinleştir** düğmesine bas. Uygulama yönetici olarak yeniden başlar; Windows kareleri saymak için bunu ister.
+3. **AMD Ryzen işlemci mi?** Sıcaklığını ve gücünü görmek için **CPU sıcaklığı sürücüsünü yükle** düğmesine bas. Üçüncü taraf bir sürücü olan [PawnIO](https://pawnio.eu) yüklenir.
+4. **Kendine göre ayarla.** **Görünüm** sekmesinde temayı, değerleri ve renkleri seç. Panel açıkken HUD'u istediğin yere, başka bir ekrana bile sürükle.
+5. **Oyna.** HUD oyunu kendisi bulur. En az bir dakika oynarsan, oyunu kapatınca kart görünür.
+
+| Kısayollar | |
 |---|---|
 | Ctrl+Alt+T | temayı değiştir |
 | Ctrl+Alt+G | genişlet veya küçült |
 | Ctrl+Alt+H | göster veya gizle |
 | Ctrl+Alt+P | paneli aç |
 
-Panelde çalıştırmak için kısayola, değiştirmek için yanındaki kaleme tıkla. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
+**Diğer** sekmesinden değiştirebilirsin. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
+
+## Ne kadar hafif
+
+| Oyunda | CPU | RAM | GPU | FPS kaybı |
+|---|---|---|---|---|
+| Bloklar | %0,01 | 30 MB | %0 | < %1 |
+| Kapsül | %0,01 | 31 MB | %0 | < %1 |
+| Solari | %0,2 | 32 MB | %0 | < %1 |
+| Genişletilmiş, grafiklerle | %0,35 | 38 MB | %0 | < %1 |
+
+Ryzen 7 7800X3D ve RTX 5070 üzerinde, gerçek uygulama ve 120–144 fps'lik benzetilmiş bir oyunla ölçüldü. CPU, tüm işlemcideki paydır; RAM, Görev Yöneticisi'nin gösterdiği değerdir.
+
+HUD'u CPU çizer ve saniyede bir yeniler, bu yüzden ekran kartını oyunun elinden almaz. FPS kaybı ortalamadır ve testin hata payı içindedir. Grafikler açıkken en yavaş kareler (%1 düşük) en fazla %6 düştü.
 
 ## Bilinmesi gerekenler
 

@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · **日本語** · [简体中文](README.zh-CN.md)
 
-Windowsゲーム向けの軽量オーバーレイ。FPS、温度、使用率、メモリ、消費電力を表示します。
+Windowsゲーム用の軽量なパフォーマンスオーバーレイ。1.4 MBのファイル1つだけで、インストール不要です。
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
 
-![Capsule](images/overlay-capsule.png)
+## 3つのテーマ
 
-![Blocks](images/overlay.gif)
+**ブロック**
 
-![Capsule](images/capsule.png)
+![ブロック](images/overlay-blocks.png)
 
-- 色を自由に変えられる2つのテーマ「ブロック」と「カプセル」
-- 1〜60秒の平均値と、最小値・最大値。FPSは常にリアルタイム表示
-- 駅のソラリー式案内板をイメージした、パタパタ時計
-- 位置・サイズ・透明度を自由に設定、拡大するとライブグラフを表示
-- 前回のゲームセッションのまとめ
-- インジェクションなし。クリックを通す独立したウィンドウです
+**カプセル**
 
-![Panel](images/panel.png)
+![カプセル](images/overlay-capsule.png)
 
-![Panel](images/panel-capsule.png)
+**Solari**. 駅の発車案内板のようなテーマです。大きいので、セカンドスクリーンでの表示が最適です。
 
-## インストール
+![Solari](images/overlay-solari.png)
 
-Windows 10 / 11, 64 bit
+<details>
+<summary>その他のスクリーンショット</summary>
 
-1. Releasesページから`hud.exe`をダウンロードするか、自分でビルドして開きます。
-2. **FPSとCPU温度を有効にする**を押します。フレーム数の計測にWindowsが必要とするため、管理者として再起動します。
-3. AMD Ryzen CPUの温度と消費電力を表示するには、**CPU温度ドライバーをインストール**を押します。サードパーティ製ドライバー[PawnIO](https://pawnio.eu)がインストールされます。
+![パネル, ブロック](images/panel.png)
 
-## ショートカット
+![パネル, カプセル](images/panel-capsule.png)
 
-| | |
+![パネル, Solari](images/panel-solari.png)
+
+![カプセル](images/capsule.png)
+
+![Solari](images/solari.png)
+
+![ゲーム終了時のカード](images/card.png)
+
+</details>
+
+## できること
+
+- **ゲーム中**：FPS、フレームのリズム、温度、使用率、メモリ、消費電力、ping、パケットロス
+- **ゲーム終了後**：平均値と、何が上限になっていたかの推定を載せたカード。セッションの履歴も残ります
+- **時計**：パタパタ式。タイマー、アラーム、オフにできる動作音付き
+- **通知**：高温、メモリ満杯、カクつき、パケットロス。オンにするまでは表示されません
+- **好みの外観**：用意された配色、ゲームから取った色、ゲームごとの外観
+- **インジェクションなし**：クリックを通す独立したウィンドウです
+
+## クイックガイド
+
+1. **開く。** [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) から `hud.exe` をダウンロードして実行します。Windows 10 / 11（64ビット）が必要です。署名がないため、Windowsが警告を表示することがあります。
+2. **FPSを有効にする。** **FPSとCPU温度を有効にする** を押します。フレームを数えるためにWindowsが求めるので、アプリは管理者として再起動します。
+3. **AMD Ryzenの場合。** 温度と消費電力を見るには **CPU温度ドライバーをインストール** を押します。サードパーティ製ドライバーの [PawnIO](https://pawnio.eu) がインストールされます。
+4. **好みに合わせる。** **外観** でテーマ、項目、色を選びます。パネルを開いている間は、HUDを好きな場所へ、別の画面へもドラッグできます。
+5. **プレイする。** HUDはゲームを自動で見つけます。1分以上プレイすると、ゲームを閉じたときにカードが表示されます。
+
+| ショートカット | |
 |---|---|
 | Ctrl+Alt+T | テーマを変更 |
 | Ctrl+Alt+G | 拡大・縮小 |
 | Ctrl+Alt+H | 表示・非表示 |
 | Ctrl+Alt+P | パネルを開く |
 
-パネルでショートカットをクリックすると実行され、横の鉛筆をクリックすると変更できます。設定は`%APPDATA%\HUD\hud.ini`に保存されます。
+**その他** で変更できます。設定は `%APPDATA%\HUD\hud.ini` に保存されます。
+
+## 軽さ
+
+| ゲーム中 | CPU | RAM | GPU | FPSの低下 |
+|---|---|---|---|---|
+| ブロック | 0.01% | 30 MB | 0% | < 1% |
+| カプセル | 0.01% | 31 MB | 0% | < 1% |
+| Solari | 0.2% | 32 MB | 0% | < 1% |
+| 拡大表示（グラフ付き） | 0.35% | 38 MB | 0% | < 1% |
+
+Ryzen 7 7800X3DとRTX 5070で、実際のアプリと120～144 fpsの模擬ゲームを使って測定。CPUはプロセッサ全体に対する割合、RAMはタスクマネージャーに表示される値です。
+
+HUDの描画はCPUが行い、更新は1秒に1回です。そのため、グラフィックカードはゲームに任せられます。FPSの低下は平均値で、測定誤差の範囲内です。グラフを開いた状態では、最も遅いフレーム（1% low）が最大6%低下しました。
 
 ## 注意点
 

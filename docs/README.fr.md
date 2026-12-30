@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Un overlay léger pour les jeux Windows : FPS, températures, utilisation, mémoire et consommation.
+Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,4 Mo, rien à installer.
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
+
+## Trois thèmes
+
+**Blocs**
+
+![Blocs](images/overlay-blocks.png)
+
+**Capsule**
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/overlay.gif)
+**Solari**. Un tableau des départs. Il est grand, il est donc idéal sur un second écran.
+
+![Solari](images/overlay-solari.png)
+
+<details>
+<summary>Plus de captures</summary>
+
+![Panneau, Blocs](images/panel.png)
+
+![Panneau, Capsule](images/panel-capsule.png)
+
+![Panneau, Solari](images/panel-solari.png)
 
 ![Capsule](images/capsule.png)
 
-- Deux thèmes, Blocs et Capsule, aux couleurs entièrement modifiables
-- Moyennes de 1 à 60 secondes, avec minimum et maximum ; les FPS sont toujours en temps réel
-- Une horloge à palettes, inspirée des tableaux Solari des gares
-- Position, taille et transparence au choix ; graphiques en direct
-- Résumé de la dernière session de jeu
-- Aucune injection : une fenêtre séparée qui laisse passer les clics
+![Solari](images/solari.png)
 
-![Panel](images/panel.png)
+![Carte en fin de partie](images/card.png)
 
-![Panel](images/panel-capsule.png)
+</details>
 
-## Installation
+## Ce qu'il fait
 
-Windows 10 / 11, 64 bit
+- **En jeu** : FPS, rythme des images, températures, utilisation, mémoire, consommation, ping et paquets perdus
+- **Après la partie** : une carte avec vos moyennes et une estimation de ce qui vous a freiné, plus l'historique des sessions
+- **Horloge** : à palettes, avec minuteur, alarme et un tic-tac que vous pouvez couper
+- **Alertes** : chaleur, mémoire pleine, saccades, paquets perdus. Elles restent désactivées tant que vous ne les activez pas
+- **Votre style** : palettes prêtes, couleurs tirées du jeu, un aspect différent pour chaque jeu
+- **Aucune injection** : c'est une fenêtre séparée qui laisse passer les clics
 
-1. Téléchargez `hud.exe` depuis la page Releases, ou compilez-le, puis ouvrez-le.
-2. Cliquez sur **Activer FPS et température CPU**. L'application redémarre en administrateur, ce que Windows exige pour compter les images.
-3. Pour la température et la consommation des CPU AMD Ryzen, cliquez sur **Installer le pilote de température CPU**. Cela installe [PawnIO](https://pawnio.eu), un pilote tiers.
+## Guide rapide
 
-## Raccourcis
+1. **Ouvrez-le.** Téléchargez `hud.exe` depuis [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) et lancez-le. Il faut Windows 10 / 11, 64 bits. Le fichier n'est pas signé : Windows peut afficher un avertissement.
+2. **Activez les FPS.** Appuyez sur **Activer FPS et température CPU**. L'application redémarre en administrateur, ce que Windows exige pour compter les images.
+3. **Un CPU AMD Ryzen ?** Appuyez sur **Installer le pilote de température CPU** pour voir sa température et sa consommation. Cela installe [PawnIO](https://pawnio.eu), un pilote tiers.
+4. **Personnalisez-le.** Dans **Aspect**, choisissez le thème, les valeurs et les couleurs. Quand le panneau est ouvert, déplacez le HUD où vous voulez, même sur un autre écran.
+5. **Jouez.** Le HUD trouve le jeu tout seul. Si vous jouez au moins une minute, la carte apparaît quand vous fermez le jeu.
 
-| | |
+| Raccourcis | |
 |---|---|
 | Ctrl+Alt+T | changer de thème |
 | Ctrl+Alt+G | agrandir ou réduire |
 | Ctrl+Alt+H | afficher ou masquer |
 | Ctrl+Alt+P | ouvrir le panneau |
 
-Dans le panneau, cliquez sur un raccourci pour l'exécuter, ou sur le crayon à côté pour le modifier. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
+Ils se modifient dans **Plus**. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
+
+## Son impact
+
+| En jeu | CPU | RAM | GPU | FPS perdus |
+|---|---|---|---|---|
+| Blocs | 0,01 % | 30 Mo | 0 % | < 1 % |
+| Capsule | 0,01 % | 31 Mo | 0 % | < 1 % |
+| Solari | 0,2 % | 32 Mo | 0 % | < 1 % |
+| Agrandi, avec les courbes | 0,35 % | 38 Mo | 0 % | < 1 % |
+
+Mesures sur Ryzen 7 7800X3D et RTX 5070, avec la vraie application et un jeu simulé à 120–144 fps. Le CPU est la part du processeur entier, la RAM est celle affichée par le Gestionnaire des tâches.
+
+Le HUD est dessiné par le CPU et s'actualise une fois par seconde : il ne prend pas la carte graphique au jeu. Les FPS perdus sont une moyenne, dans la marge d'erreur du test. Avec les courbes ouvertes, les images les plus lentes (1 % bas) ont baissé de 6 % au maximum.
 
 ## À savoir
 

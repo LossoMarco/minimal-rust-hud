@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · **Deutsch** · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Ein schlankes Leistungs-Overlay für Windows-Spiele: FPS, Temperaturen, Auslastung, Speicher und Verbrauch.
+Ein leichtes Leistungs-Overlay für Windows-Spiele. Eine einzige Datei mit 1,4 MB, keine Installation.
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
 
-![Capsule](images/overlay-capsule.png)
+## Drei Designs
 
-![Blocks](images/overlay.gif)
+**Blöcke**
 
-![Capsule](images/capsule.png)
+![Blöcke](images/overlay-blocks.png)
 
-- Zwei Designs, Blöcke und Kapsel, mit frei wählbaren Farben
-- Mittelwerte über 1 bis 60 Sekunden, mit Minimum und Maximum; FPS immer in Echtzeit
-- Eine Klappzahlenuhr, inspiriert von den Solari-Anzeigetafeln der Bahnhöfe
-- Position, Größe und Transparenz frei wählbar; erweiterbare Live-Diagramme
-- Zusammenfassung der letzten Spielsitzung
-- Keine Injektion: ein eigenes Fenster, das Klicks durchlässt
+**Kapsel**
 
-![Panel](images/panel.png)
+![Kapsel](images/overlay-capsule.png)
 
-![Panel](images/panel-capsule.png)
+**Solari**. Eine Abfahrtstafel wie am Bahnhof. Sie ist groß und wirkt daher am besten auf einem zweiten Bildschirm.
 
-## Installation
+![Solari](images/overlay-solari.png)
 
-Windows 10 / 11, 64 bit
+<details>
+<summary>Weitere Screenshots</summary>
 
-1. Lade `hud.exe` von der Releases-Seite herunter oder kompiliere es selbst und öffne es.
-2. Klicke auf **FPS und CPU-Temperatur aktivieren**. Die App startet als Administrator neu, was Windows zum Zählen der Bilder verlangt.
-3. Für Temperatur und Verbrauch von AMD-Ryzen-CPUs klicke auf **Treiber für CPU-Temperatur installieren**. Das installiert [PawnIO](https://pawnio.eu), einen Treiber eines Drittanbieters.
+![Panel, Blöcke](images/panel.png)
 
-## Tastenkürzel
+![Panel, Kapsel](images/panel-capsule.png)
 
-| | |
+![Panel, Solari](images/panel-solari.png)
+
+![Kapsel](images/capsule.png)
+
+![Solari](images/solari.png)
+
+![Karte nach dem Spiel](images/card.png)
+
+</details>
+
+## Was es kann
+
+- **Im Spiel**: FPS, Bildrhythmus, Temperaturen, Auslastung, Speicher, Verbrauch, Ping und Paketverlust
+- **Nach dem Spiel**: eine Karte mit deinen Mittelwerten und einer Schätzung, was gebremst hat, dazu der Verlauf deiner Sitzungen
+- **Uhr**: mit Klappziffern, Timer, Wecker und einem Ticken, das sich abschalten lässt
+- **Hinweise**: Hitze, voller Speicher, Ruckler, verlorene Pakete. Sie sind aus, bis du sie einschaltest
+- **Dein Aussehen**: fertige Farbpaletten, Farben aus dem Spiel, ein eigenes Aussehen für jedes Spiel
+- **Keine Injektion**: Es ist ein eigenes Fenster, das Klicks durchlässt
+
+## Kurzanleitung
+
+1. **Öffnen.** Lade `hud.exe` unter [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) herunter und starte sie. Du brauchst Windows 10 / 11, 64 Bit. Die Datei ist nicht signiert, daher kann Windows eine Warnung zeigen.
+2. **FPS einschalten.** Drücke **FPS und CPU-Temperatur aktivieren**. Die App startet als Administrator neu, das verlangt Windows zum Zählen der Bilder.
+3. **AMD-Ryzen-CPU?** Drücke **Treiber für CPU-Temperatur installieren**, um Temperatur und Verbrauch zu sehen. Dabei wird [PawnIO](https://pawnio.eu) installiert, ein Treiber eines Drittanbieters.
+4. **Anpassen.** Unter **Aussehen** wählst du Design, Werte und Farben. Bei geöffnetem Panel ziehst du das HUD, wohin du willst, auch auf einen anderen Bildschirm.
+5. **Spielen.** Das HUD findet das Spiel von selbst. Wenn du mindestens eine Minute spielst, erscheint beim Schließen des Spiels die Karte.
+
+| Tastenkürzel | |
 |---|---|
 | Ctrl+Alt+T | Design wechseln |
 | Ctrl+Alt+G | erweitern oder verkleinern |
 | Ctrl+Alt+H | ein- oder ausblenden |
 | Ctrl+Alt+P | Panel öffnen |
 
-Im Panel führt ein Klick auf das Kürzel den Befehl aus, ein Klick auf den Stift daneben ändert es. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
+Ändern kannst du sie unter **Mehr**. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
+
+## So wenig braucht es
+
+| Im Spiel | CPU | RAM | GPU | FPS-Verlust |
+|---|---|---|---|---|
+| Blöcke | 0,01 % | 30 MB | 0 % | < 1 % |
+| Kapsel | 0,01 % | 31 MB | 0 % | < 1 % |
+| Solari | 0,2 % | 32 MB | 0 % | < 1 % |
+| Erweitert, mit Diagrammen | 0,35 % | 38 MB | 0 % | < 1 % |
+
+Gemessen mit Ryzen 7 7800X3D und RTX 5070, mit der echten App und einem simulierten Spiel bei 120–144 fps. CPU ist der Anteil am ganzen Prozessor, RAM der Wert aus dem Task-Manager.
+
+Das HUD wird von der CPU gezeichnet und einmal pro Sekunde aktualisiert. So nimmt es dem Spiel keine Grafikleistung weg. Der FPS-Verlust ist ein Mittelwert und liegt im Rahmen der Messungenauigkeit. Mit geöffneten Diagrammen sanken die langsamsten Bilder (1 % Low) um bis zu 6 %.
 
 ## Gut zu wissen
 

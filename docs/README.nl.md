@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · **Nederlands** · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Een lichte prestatie-overlay voor Windows-spellen: FPS, temperaturen, gebruik, geheugen en verbruik.
+Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,4 MB, niets te installeren.
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
+
+## Drie thema's
+
+**Blokken**
+
+![Blokken](images/overlay-blocks.png)
+
+**Capsule**
 
 ![Capsule](images/overlay-capsule.png)
 
-![Blocks](images/overlay.gif)
+**Solari**. Een vertrekbord van een station. Het is groot en komt dus het best tot zijn recht op een tweede scherm.
+
+![Solari](images/overlay-solari.png)
+
+<details>
+<summary>Meer schermafbeeldingen</summary>
+
+![Paneel, Blokken](images/panel.png)
+
+![Paneel, Capsule](images/panel-capsule.png)
+
+![Paneel, Solari](images/panel-solari.png)
 
 ![Capsule](images/capsule.png)
 
-- Twee thema's, Blokken en Capsule, met volledig aanpasbare kleuren
-- Gemiddelden over 1 tot 60 seconden, met minimum en maximum; FPS zijn altijd live
-- Een klapcijferklok, geïnspireerd op de Solari-borden van treinstations
-- Positie, grootte en transparantie naar keuze; uitvouwbare live grafieken
-- Samenvatting van de laatste speelsessie
-- Geen injectie: een apart venster dat klikken doorlaat
+![Solari](images/solari.png)
 
-![Panel](images/panel.png)
+![Kaart na het spelen](images/card.png)
 
-![Panel](images/panel-capsule.png)
+</details>
 
-## Installatie
+## Wat het doet
 
-Windows 10 / 11, 64 bit
+- **Tijdens het spelen**: FPS, beeldritme, temperaturen, gebruik, geheugen, verbruik, ping en pakketverlies
+- **Na het spelen**: een kaart met je gemiddelden en een schatting van wat je afremde, plus de historie van je sessies
+- **Klok**: met klapcijfers, timer, wekker en getik dat je kunt uitzetten
+- **Meldingen**: hitte, vol geheugen, haperingen, verloren pakketten. Ze staan uit tot je ze aanzet
+- **Jouw uiterlijk**: kant-en-klare kleuren, kleuren uit het spel, een ander uiterlijk per spel
+- **Geen injectie**: het is een apart venster dat klikken doorlaat
 
-1. Download `hud.exe` van de Releases-pagina, of compileer het zelf, en open het.
-2. Klik op **FPS en CPU-temperatuur inschakelen**. De app herstart als administrator, wat Windows vereist om frames te tellen.
-3. Voor temperatuur en verbruik van AMD Ryzen-CPU's klik je op **Stuurprogramma CPU-temperatuur installeren**. Dit installeert [PawnIO](https://pawnio.eu), een stuurprogramma van derden.
+## Snelle gids
 
-## Sneltoetsen
+1. **Open het.** Download `hud.exe` van [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) en start het. Je hebt Windows 10 / 11, 64-bits nodig. Het bestand is niet ondertekend, dus Windows kan een waarschuwing tonen.
+2. **Zet FPS aan.** Druk op **FPS en CPU-temperatuur inschakelen**. De app start opnieuw als administrator; dat vereist Windows om beelden te tellen.
+3. **AMD Ryzen-CPU?** Druk op **Stuurprogramma CPU-temperatuur installeren** om temperatuur en verbruik te zien. Dit installeert [PawnIO](https://pawnio.eu), een stuurprogramma van derden.
+4. **Maak het eigen.** Kies onder **Uiterlijk** thema, waarden en kleuren. Sleep met het paneel open de HUD waarheen je wilt, ook naar een ander scherm.
+5. **Speel.** De HUD vindt het spel vanzelf. Speel je minstens een minuut, dan verschijnt de kaart als je het spel sluit.
 
-| | |
+| Sneltoetsen | |
 |---|---|
 | Ctrl+Alt+T | thema wijzigen |
 | Ctrl+Alt+G | uit- of invouwen |
 | Ctrl+Alt+H | tonen of verbergen |
 | Ctrl+Alt+P | paneel openen |
 
-Klik in het paneel op een sneltoets om die uit te voeren, of op het potlood ernaast om die te wijzigen. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
+Je wijzigt ze onder **Meer**. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
+
+## Zo licht is het
+
+| Tijdens het spelen | CPU | RAM | GPU | FPS-verlies |
+|---|---|---|---|---|
+| Blokken | 0,01% | 30 MB | 0% | < 1% |
+| Capsule | 0,01% | 31 MB | 0% | < 1% |
+| Solari | 0,2% | 32 MB | 0% | < 1% |
+| Uitgevouwen, met grafieken | 0,35% | 38 MB | 0% | < 1% |
+
+Gemeten op een Ryzen 7 7800X3D met een RTX 5070, met de echte app en een gesimuleerd spel op 120–144 fps. CPU is het aandeel van de hele processor, RAM is wat Taakbeheer toont.
+
+De HUD wordt door de CPU getekend en één keer per seconde bijgewerkt, dus het spel houdt de videokaart voor zich. Het FPS-verlies is een gemiddelde en valt binnen de foutmarge van de test. Met de grafieken open daalden de traagste beelden (1% laag) met hoogstens 6%.
 
 ## Goed om te weten
 

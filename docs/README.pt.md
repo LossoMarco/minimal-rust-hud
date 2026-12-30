@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Português** · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Um overlay leve para jogos no Windows: FPS, temperaturas, uso, memória e consumo.
+Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,4 MB, nada para instalar.
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
 
-![Capsule](images/overlay-capsule.png)
+## Três temas
 
-![Blocks](images/overlay.gif)
+**Blocos**
 
-![Capsule](images/capsule.png)
+![Blocos](images/overlay-blocks.png)
 
-- Dois temas, Blocos e Cápsula, com cores totalmente editáveis
-- Médias de 1 a 60 segundos, com mínimo e máximo; os FPS são sempre em tempo real
-- Um relógio de palhetas, inspirado nos painéis Solari das estações
-- Posição, tamanho e transparência à escolha; gráficos ao vivo expansíveis
-- Resumo da última sessão de jogo
-- Sem injeção: é uma janela separada que deixa passar os cliques
+**Cápsula**
 
-![Panel](images/panel.png)
+![Cápsula](images/overlay-capsule.png)
 
-![Panel](images/panel-capsule.png)
+**Solari**. Um painel de partidas de estação. É grande, por isso fica melhor num segundo ecrã.
 
-## Instalação
+![Solari](images/overlay-solari.png)
 
-Windows 10 / 11, 64 bit
+<details>
+<summary>Mais imagens</summary>
 
-1. Descarregue `hud.exe` da página Releases, ou compile-o, e abra-o.
-2. Prima **Ativar FPS e temperatura CPU**. A aplicação reinicia como administrador, o que o Windows exige para contar fotogramas.
-3. Para a temperatura e o consumo das CPU AMD Ryzen, prima **Instalar o driver de temperatura CPU**. Instala o [PawnIO](https://pawnio.eu), um driver de terceiros.
+![Painel, Blocos](images/panel.png)
 
-## Atalhos
+![Painel, Cápsula](images/panel-capsule.png)
 
-| | |
+![Painel, Solari](images/panel-solari.png)
+
+![Cápsula](images/capsule.png)
+
+![Solari](images/solari.png)
+
+![Cartão no fim do jogo](images/card.png)
+
+</details>
+
+## O que faz
+
+- **No jogo**: FPS, ritmo dos quadros, temperaturas, utilização, memória, consumo, ping e pacotes perdidos
+- **No fim do jogo**: um cartão com as suas médias e uma estimativa do que o travou, mais o histórico das sessões
+- **Relógio**: de palhetas, com timer, alarme e um tiquetaque que pode desligar
+- **Alertas**: calor, memória cheia, soluços, pacotes perdidos. Ficam desligados até os ativar
+- **O seu aspeto**: combinações prontas, cores tiradas do jogo, um aspeto diferente para cada jogo
+- **Sem injeção**: é uma janela separada que deixa passar os cliques
+
+## Guia rápido
+
+1. **Abra-o.** Descarregue `hud.exe` em [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) e execute-o. Precisa do Windows 10 / 11, 64 bits. O ficheiro não está assinado, por isso o Windows pode mostrar um aviso.
+2. **Ligue os FPS.** Prima **Ativar FPS e temperatura CPU**. A aplicação reinicia como administrador: o Windows exige-o para contar os quadros.
+3. **CPU AMD Ryzen?** Prima **Instalar o driver de temperatura CPU** para ver a temperatura e o consumo. Instala o [PawnIO](https://pawnio.eu), um driver de terceiros.
+4. **Ponha-o ao seu gosto.** Em **Aspeto** escolha tema, valores e cores. Com o painel aberto, arraste o HUD para onde quiser, até para outro ecrã.
+5. **Jogue.** O HUD encontra o jogo sozinho. Se jogar pelo menos um minuto, o cartão aparece quando fechar o jogo.
+
+| Atalhos | |
 |---|---|
 | Ctrl+Alt+T | mudar tema |
 | Ctrl+Alt+G | expandir ou reduzir |
 | Ctrl+Alt+H | mostrar ou ocultar |
 | Ctrl+Alt+P | abrir o painel |
 
-No painel, clique num atalho para o executar, ou no lápis ao lado para o alterar. As definições ficam em `%APPDATA%\HUD\hud.ini`.
+Mudam-se em **Mais**. As definições ficam em `%APPDATA%\HUD\hud.ini`.
+
+## Quanto pesa
+
+| No jogo | CPU | RAM | GPU | FPS perdidos |
+|---|---|---|---|---|
+| Blocos | 0,01% | 30 MB | 0% | < 1% |
+| Cápsula | 0,01% | 31 MB | 0% | < 1% |
+| Solari | 0,2% | 32 MB | 0% | < 1% |
+| Expandido, com gráficos | 0,35% | 38 MB | 0% | < 1% |
+
+Medido num Ryzen 7 7800X3D com uma RTX 5070, com a aplicação real e um jogo simulado a 120–144 fps. A CPU é a parte do processador inteiro; a RAM é a que o Gestor de Tarefas mostra.
+
+O HUD é desenhado pela CPU e atualiza uma vez por segundo, por isso não tira a placa gráfica ao jogo. Os FPS perdidos são uma média, dentro da margem de erro do teste. Com os gráficos abertos, os quadros mais lentos (1% baixo) desceram até 6%.
 
 ## Convém saber
 

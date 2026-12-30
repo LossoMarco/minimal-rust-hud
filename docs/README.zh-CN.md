@@ -2,45 +2,79 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **简体中文**
 
-适用于 Windows 游戏的轻量级性能悬浮层：FPS、温度、占用率、内存和功耗。
+适用于 Windows 游戏的轻量性能悬浮窗。只有一个 1.4 MB 的文件，无需安装。
 
-![Blocks](images/overlay-blocks.png)
+![Minimal Rust HUD](images/overlay.gif)
 
-![Capsule](images/overlay-capsule.png)
+## 三种主题
 
-![Blocks](images/overlay.gif)
+**方块**
 
-![Capsule](images/capsule.png)
+![方块](images/overlay-blocks.png)
 
-- “方块”和“胶囊”两种主题，颜色均可自定义
-- 1 到 60 秒的平均值，并显示最小值和最大值；FPS 始终为实时数值
-- 翻页时钟，灵感来自火车站的 Solari 翻牌显示屏
-- 位置、大小和透明度随意调整；可展开查看实时图表
-- 上次游戏会话的汇总
-- 不注入游戏：独立窗口，鼠标点击可穿透
+**胶囊**
 
-![Panel](images/panel.png)
+![胶囊](images/overlay-capsule.png)
 
-![Panel](images/panel-capsule.png)
+**Solari**. 车站翻牌发车屏。它比较大，最适合放在第二块屏幕上。
 
-## 安装
+![Solari](images/overlay-solari.png)
 
-Windows 10 / 11, 64 bit
+<details>
+<summary>更多截图</summary>
 
-1. 从 Releases 页面下载 `hud.exe`，或自行编译，然后打开。
-2. 点击**启用 FPS 和 CPU 温度**。应用会以管理员身份重新启动，这是 Windows 统计帧数的要求。
-3. 如需 AMD Ryzen CPU 的温度和功耗，请点击**安装 CPU 温度驱动**。这会安装第三方驱动 [PawnIO](https://pawnio.eu)。
+![面板, 方块](images/panel.png)
 
-## 快捷键
+![面板, 胶囊](images/panel-capsule.png)
 
-| | |
+![面板, Solari](images/panel-solari.png)
+
+![胶囊](images/capsule.png)
+
+![Solari](images/solari.png)
+
+![游戏结束时显示卡片](images/card.png)
+
+</details>
+
+## 功能
+
+- **游戏中**：FPS、帧节奏、温度、占用、内存、功耗、ping 和丢包
+- **游戏结束后**：一张卡片，显示平均值和对瓶颈的估计；还有历史记录
+- **时钟**：翻牌式，带计时器、闹钟和可关闭的滴答声
+- **提醒**：过热、内存已满、卡顿、丢包。默认关闭，由你开启
+- **你的外观**：现成配色、取自游戏的颜色、每个游戏单独的外观
+- **无注入**：它是一个独立窗口，点击会穿透过去
+
+## 快速指南
+
+1. **打开。** 从 [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) 下载 `hud.exe` 并运行。需要 64 位 Windows 10 / 11。文件没有签名，Windows 可能会显示警告。
+2. **开启 FPS。** 点击 **启用 FPS 和 CPU 温度**。应用会以管理员身份重新启动，这是 Windows 统计帧数的要求。
+3. **AMD Ryzen 处理器？** 点击 **安装 CPU 温度驱动** 即可查看温度和功耗。它会安装第三方驱动 [PawnIO](https://pawnio.eu)。
+4. **调成你喜欢的样子。** 在 **外观** 中选择主题、数值和颜色。面板打开时，可以把 HUD 拖到任意位置，包括另一块屏幕。
+5. **开始游戏。** HUD 会自动识别游戏。至少玩一分钟，关闭游戏时就会显示卡片。
+
+| 快捷键 | |
 |---|---|
 | Ctrl+Alt+T | 切换主题 |
 | Ctrl+Alt+G | 展开或收起 |
 | Ctrl+Alt+H | 显示或隐藏 |
 | Ctrl+Alt+P | 打开面板 |
 
-在面板中点击快捷键即可执行，点击旁边的铅笔可修改。设置保存在 `%APPDATA%\HUD\hud.ini`。
+可在 **更多** 中修改。设置保存在 `%APPDATA%\HUD\hud.ini`。
+
+## 有多轻量
+
+| 游戏中 | CPU | RAM | GPU | FPS 损失 |
+|---|---|---|---|---|
+| 方块 | 0.01% | 30 MB | 0% | < 1% |
+| 胶囊 | 0.01% | 31 MB | 0% | < 1% |
+| Solari | 0.2% | 32 MB | 0% | < 1% |
+| 展开，带图表 | 0.35% | 38 MB | 0% | < 1% |
+
+在 Ryzen 7 7800X3D 和 RTX 5070 上，用真实应用和120–144 fps 的模拟游戏测得。CPU 为占整个处理器的比例，RAM 为任务管理器显示的数值。
+
+HUD 由 CPU 绘制，每秒更新一次，因此显卡可以留给游戏。FPS 损失为平均值，在测试误差范围内。打开图表时，最慢的帧（1% low）最多下降 6%。
 
 ## 须知
 
