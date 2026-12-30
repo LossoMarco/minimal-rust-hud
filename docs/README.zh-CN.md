@@ -4,17 +4,24 @@
 
 适用于 Windows 游戏的轻量级性能悬浮层：FPS、温度、占用率、内存和功耗。
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - “方块”和“胶囊”两种主题，颜色均可自定义
-- 1 到 60 秒的平均值，并显示最小值和最大值
+- 1 到 60 秒的平均值，并显示最小值和最大值；FPS 始终为实时数值
+- 翻页时钟，灵感来自火车站的 Solari 翻牌显示屏
 - 位置、大小和透明度随意调整；可展开查看实时图表
 - 上次游戏会话的汇总
 - 不注入游戏：独立窗口，鼠标点击可穿透
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## 安装
 

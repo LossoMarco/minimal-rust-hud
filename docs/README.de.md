@@ -4,17 +4,24 @@
 
 Ein schlankes Leistungs-Overlay für Windows-Spiele: FPS, Temperaturen, Auslastung, Speicher und Verbrauch.
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - Zwei Designs, Blöcke und Kapsel, mit frei wählbaren Farben
-- Mittelwerte über 1 bis 60 Sekunden, mit Minimum und Maximum
+- Mittelwerte über 1 bis 60 Sekunden, mit Minimum und Maximum; FPS immer in Echtzeit
+- Eine Klappzahlenuhr, inspiriert von den Solari-Anzeigetafeln der Bahnhöfe
 - Position, Größe und Transparenz frei wählbar; erweiterbare Live-Diagramme
 - Zusammenfassung der letzten Spielsitzung
 - Keine Injektion: ein eigenes Fenster, das Klicks durchlässt
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## Installation
 

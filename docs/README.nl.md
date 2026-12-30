@@ -4,17 +4,24 @@
 
 Een lichte prestatie-overlay voor Windows-spellen: FPS, temperaturen, gebruik, geheugen en verbruik.
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - Twee thema's, Blokken en Capsule, met volledig aanpasbare kleuren
-- Gemiddelden over 1 tot 60 seconden, met minimum en maximum
+- Gemiddelden over 1 tot 60 seconden, met minimum en maximum; FPS zijn altijd live
+- Een klapcijferklok, geïnspireerd op de Solari-borden van treinstations
 - Positie, grootte en transparantie naar keuze; uitvouwbare live grafieken
 - Samenvatting van de laatste speelsessie
 - Geen injectie: een apart venster dat klikken doorlaat
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## Installatie
 

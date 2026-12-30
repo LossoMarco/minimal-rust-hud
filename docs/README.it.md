@@ -4,17 +4,24 @@
 
 Un overlay leggero per i giochi su Windows: FPS, temperature, utilizzo, memoria e consumi.
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - Due temi, Blocchi e Capsula, con colori tutti modificabili
-- Medie da 1 a 60 secondi, con minimo e massimo
+- Medie da 1 a 60 secondi, con minimo e massimo; gli FPS sono sempre in tempo reale
+- Orologio a palette, ispirato ai tabelloni Solari delle stazioni
 - Posizione, dimensione e trasparenza a scelta; grafici live espandibili
 - Riepilogo dell'ultima sessione di gioco
 - Nessuna iniezione: è una finestra separata che lascia passare i clic
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## Installazione
 

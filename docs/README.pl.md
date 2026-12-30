@@ -4,17 +4,24 @@
 
 Lekka nakładka do gier w systemie Windows: FPS, temperatury, użycie, pamięć i pobór mocy.
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - Dwa motywy, Bloki i Kapsuła, z w pełni edytowalnymi kolorami
-- Średnie z 1 do 60 sekund, z minimum i maksimum
+- Średnie z 1 do 60 sekund, z minimum i maksimum; FPS zawsze na żywo
+- Zegar klapkowy inspirowany tablicami Solari z dworców
 - Dowolna pozycja, rozmiar i przezroczystość; rozwijane wykresy na żywo
 - Podsumowanie ostatniej sesji gry
 - Bez wstrzykiwania: osobne okno, które przepuszcza kliknięcia
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## Instalacja
 

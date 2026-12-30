@@ -4,17 +4,24 @@
 
 A lightweight performance overlay for Windows games: FPS, temperatures, usage, memory and power.
 
+![Blocks](docs/images/overlay-blocks.png)
+
+![Capsule](docs/images/overlay-capsule.png)
+
 ![Blocks](docs/images/blocks.png)
 
 ![Capsule](docs/images/capsule.png)
 
 - Two themes, Blocks and Capsule, with fully editable colors
-- Averages over 1 to 60 seconds, with minimum and maximum
+- Averages over 1 to 60 seconds, with minimum and maximum; FPS are always live
+- A split-flap clock, inspired by the Solari boards of railway stations
 - Position, size and transparency of your choice; expandable live charts
 - A summary of your last gaming session
 - No injection: it is a separate window that lets clicks through
 
 ![Panel](docs/images/panel.png)
+
+![Panel](docs/images/panel-capsule.png)
 
 ## Installation
 

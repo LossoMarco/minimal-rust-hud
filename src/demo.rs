@@ -44,6 +44,7 @@ pub fn shots(dir: &str, code: &str) -> windows::core::Result<()> {
     let mut cfgs = vec![];
     for (t, th) in [Theme::Blocchi, Theme::Capsula].into_iter().enumerate() {
         cfgs.push((format!("{t}"), Config { theme: th, ..Default::default() }, false));
+        cfgs.push((format!("{t}-riga"), Config { theme: th, row: true, ..Default::default() }, false));
         let mut c = Config { theme: th, show: [true; 9], pos: [31.0, 0.0], row: true, scale: 140, clear: 45, ..Default::default() };
         c.colors[t] = PRESETS[t][3].1;
         cfgs.push((format!("{t}-variante"), c, false));

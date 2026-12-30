@@ -4,17 +4,24 @@
 
 Windowsゲーム向けの軽量オーバーレイ。FPS、温度、使用率、メモリ、消費電力を表示します。
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - 色を自由に変えられる2つのテーマ「ブロック」と「カプセル」
-- 1〜60秒の平均値と、最小値・最大値
+- 1〜60秒の平均値と、最小値・最大値。FPSは常にリアルタイム表示
+- 駅のソラリー式案内板をイメージした、パタパタ時計
 - 位置・サイズ・透明度を自由に設定、拡大するとライブグラフを表示
 - 前回のゲームセッションのまとめ
 - インジェクションなし。クリックを通す独立したウィンドウです
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## インストール
 

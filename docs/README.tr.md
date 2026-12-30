@@ -4,17 +4,24 @@
 
 Windows oyunları için hafif bir performans katmanı: FPS, sıcaklıklar, kullanım, bellek ve güç.
 
+![Blocks](images/overlay-blocks.png)
+
+![Capsule](images/overlay-capsule.png)
+
 ![Blocks](images/blocks.png)
 
 ![Capsule](images/capsule.png)
 
 - Renkleri tamamen düzenlenebilen iki tema: Bloklar ve Kapsül
-- 1 ile 60 saniye arası ortalamalar, minimum ve maksimum ile
+- 1 ile 60 saniye arası ortalamalar, minimum ve maksimum ile; FPS her zaman anlıktır
+- İstasyonlardaki Solari panolarından esinlenen yapraklı saat
 - İstediğin konum, boyut ve saydamlık; genişletilebilir canlı grafikler
 - Son oyun oturumunun özeti
 - Enjeksiyon yok: tıklamaları geçiren ayrı bir pencere
 
 ![Panel](images/panel.png)
+
+![Panel](images/panel-capsule.png)
 
 ## Kurulum
 
