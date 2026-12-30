@@ -29,9 +29,10 @@ impl Window {
         (k > 0).then(|| (s / k as f32, lo, hi))
     }
     /// Gli stessi dati con i valori mediati: è ciò che si mostra. Grafici e sessione restano sui dati veri.
+    /// Gli FPS no: sono sempre quelli dell'ultimo secondo, altrimenti un caricamento li terrebbe bassi per tutto il tempo della media.
     pub fn mean(&self, d: &Data, n: u32) -> Data {
         let (a, mut o) = (|i| self.stat(i, n).map(|s| s.0), d.clone());
-        (o.fps, o.gpu_t, o.gpu_u, o.vram, o.cpu_t, o.cpu_u, o.ram) = (a(0), a(1), a(2), a(3), a(4), a(5), a(6));
+        (o.gpu_t, o.gpu_u, o.vram, o.cpu_t, o.cpu_u, o.ram) = (a(1), a(2), a(3), a(4), a(5), a(6));
         (o.gpu_w, o.gpu_mhz, o.cpu_w, o.cpu_ghz) = (a(8), a(9), a(10), a(11));
         o.mm = std::array::from_fn(|i| self.stat(i, n).map(|s| (s.1, s.2)));
         o
@@ -104,7 +105,8 @@ mod tests {
         w.push(&d(Some(50.0)));
         assert_eq!(w.mean(&d(Some(50.0)), 60).mm[0], Some((50.0, 50.0)));
         for _ in 0..100 { w.push(&d(Some(7.0))) }
-        assert_eq!((w.0.len(), w.mean(&d(None), 60).fps), (60, Some(7.0)));
+        let m = w.mean(&d(Some(9.0)), 60);
+        assert_eq!((w.0.len(), m.cpu_w, m.fps), (60, Some(7.0), Some(9.0)));
     }
     #[test]
     fn riepilogo() {

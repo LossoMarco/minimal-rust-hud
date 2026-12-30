@@ -3,39 +3,43 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::System::{Diagnostics::Etw::*, Performance::*};
+use windows::Win32::System::{Diagnostics::Etw::*, Performance::*, Threading::*};
 
 const DXGI: GUID = GUID::from_u128(0xca11c036_0102_4a2d_a6ad_f03cfed5d3c9);
 const D3D9: GUID = GUID::from_u128(0x783aca0a_790e_4d7f_8451_aa850511c6b9);
 const KRNL: GUID = GUID::from_u128(0x802ec45a_1e99_4b83_9920_87c98277ba9d);
 const NAME: PCWSTR = w!("HUD-FPS");
 
+/// Fotogramma: istante e chi lo ha presentato (la swapchain DirectX, oppure `KERNEL`).
+pub type Frame = (i64, u64);
+/// Visto dal kernel: è l'unica fonte per Vulkan e OpenGL.
+const KERNEL: u64 = 0;
+
 static TARGET: AtomicU32 = AtomicU32::new(0);
-/// Istanti dei fotogrammi: [DirectX, kernel (Vulkan/OpenGL)].
-static FRAMES: Mutex<[Vec<i64>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
+static FRAMES: Mutex<Vec<Frame>> = Mutex::new(Vec::new());
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Status { Ok, NeedAdmin, Error(u32) }
 
 pub fn set_target(pid: u32) {
-    if TARGET.swap(pid, Relaxed) != pid { *FRAMES.lock().unwrap() = [Vec::new(), Vec::new()] }
+    if TARGET.swap(pid, Relaxed) != pid { FRAMES.lock().unwrap().clear() }
 }
 pub fn target() -> u32 { TARGET.load(Relaxed) }
-/// Fotogrammi arrivati dall'ultima chiamata; DirectX ha la precedenza, altrimenti il kernel.
-pub fn drain() -> Vec<i64> {
-    let mut f = FRAMES.lock().unwrap();
-    let [dx, k] = std::mem::take(&mut *f);
-    if dx.is_empty() { k } else { dx }
-}
+/// Fotogrammi arrivati dall'ultima chiamata, non per forza in ordine.
+pub fn drain() -> Vec<Frame> { std::mem::take(&mut *FRAMES.lock().unwrap()) }
 
 unsafe extern "system" fn on_event(r: *mut EVENT_RECORD) {
     let r = &*r;
     let h = &r.EventHeader;
     if h.ProcessId != TARGET.load(Relaxed) || h.ProcessId == 0 { return }
-    // DXGI: le chiamate di prova (flag TEST) non sono fotogrammi.
-    if h.ProviderId == DXGI && r.UserDataLength >= 12 && *(r.UserData as *const u8).add(8) & 1 != 0 { return }
-    let i = (h.ProviderId == KRNL) as usize;
-    if let Ok(mut f) = FRAMES.lock() { if f[i].len() < 20_000 { f[i].push(h.TimeStamp) } }
+    let mut chain = KERNEL;
+    if h.ProviderId != KRNL {
+        // DXGI: le chiamate di prova (flag TEST) non sono fotogrammi.
+        if h.ProviderId == DXGI && r.UserDataLength >= 12 && *(r.UserData as *const u8).add(8) & 1 != 0 { return }
+        // Il primo campo è l'indirizzo della swapchain.
+        chain = if r.UserDataLength >= 8 { (r.UserData as *const u64).read_unaligned().max(1) } else { 1 };
+    }
+    if let Ok(mut f) = FRAMES.lock() { if f.len() < 40_000 { f.push((h.TimeStamp, chain)) } }
 }
 
 #[repr(C)]
@@ -69,6 +73,8 @@ pub fn start() -> Status {
             let _ = EnableTraceEx2(h, &g, EVENT_CONTROL_CODE_ENABLE_PROVIDER.0, TRACE_LEVEL_INFORMATION as u8, key, 0, 0, Some(&p));
         }
         std::thread::Builder::new().name("fps".into()).stack_size(256 * 1024).spawn(|| {
+            // Il programma ha priorità bassa: con la CPU piena questo thread resterebbe indietro e si perderebbero eventi.
+            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
             let mut name: Vec<u16> = NAME.as_wide().iter().copied().chain([0]).collect();
             let mut l = EVENT_TRACE_LOGFILEW { LoggerName: PWSTR(name.as_mut_ptr()), ..Default::default() };
             l.Anonymous1.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
@@ -79,29 +85,59 @@ pub fn start() -> Status {
         Status::Ok
     }
 }
-pub fn stop() { unsafe { let _ = ControlTraceW(CONTROLTRACE_HANDLE::default(), NAME, &mut props().p, EVENT_TRACE_CONTROL_STOP); } }
+fn control(c: EVENT_TRACE_CONTROL) { unsafe { let _ = ControlTraceW(CONTROLTRACE_HANDLE::default(), NAME, &mut props().p, c); } }
+pub fn stop() { control(EVENT_TRACE_CONTROL_STOP) }
+
+fn now() -> i64 { let mut t = 0; unsafe { let _ = QueryPerformanceCounter(&mut t); } t }
 
 /// Trasforma gli istanti in FPS correnti e 1% più lento dell'ultimo minuto.
-pub struct Meter { freq: f64, last: Option<i64>, times: std::collections::VecDeque<f32>, quiet: u32, shown: Option<f32> }
+///
+/// Windows raccoglie gli eventi in blocchi separati per core e non ne garantisce l'ordine di consegna. Perciò a ogni giro si chiede di
+/// consegnare tutto e si contano solo i fotogrammi precedenti alla richiesta del giro prima: quelli ci sono di sicuro.
+pub struct Meter { freq: f64, last: Option<i64>, chain: u64, wait: Vec<Frame>, asked: i64, times: std::collections::VecDeque<f32>, quiet: u32, shown: Option<f32> }
 impl Meter {
     pub fn new() -> Meter {
         let mut f = 0;
         unsafe { let _ = QueryPerformanceFrequency(&mut f); }
         Meter::with(f as f64)
     }
-    fn with(freq: f64) -> Meter { Meter { freq, last: None, times: Default::default(), quiet: 0, shown: None } }
+    fn with(freq: f64) -> Meter { Meter { freq, last: None, chain: KERNEL, wait: vec![], asked: 0, times: Default::default(), quiet: 0, shown: None } }
     pub fn reset(&mut self) { *self = Meter::with(self.freq) }
-    /// Restituisce gli FPS e i tempi (ms) dei fotogrammi nuovi.
-    pub fn push(&mut self, mut t: Vec<i64>) -> (Option<f32>, Vec<f32>) {
-        t.sort_unstable();
-        let mut new = Vec::with_capacity(t.len());
-        for x in t {
+    /// Un giro al secondo: restituisce gli FPS e i tempi (ms) dei fotogrammi nuovi.
+    pub fn tick(&mut self) -> (Option<f32>, Vec<f32>) {
+        let r = self.push(drain(), self.asked);
+        self.asked = now();
+        control(EVENT_TRACE_CONTROL_FLUSH);
+        r
+    }
+    /// La swapchain più attiva; il kernel solo se DirectX vede meno di metà dei fotogrammi (Vulkan e OpenGL).
+    fn source(&self, f: &[Frame]) -> u64 {
+        let mut n: Vec<(u64, usize)> = vec![];
+        for (_, c) in f { match n.iter_mut().find(|x| x.0 == *c) { Some(x) => x.1 += 1, None => n.push((*c, 1)) } }
+        let count = |c: u64| n.iter().find(|x| x.0 == c).map_or(0, |x| x.1);
+        let (best, k) = (n.iter().filter(|x| x.0 != KERNEL).max_by_key(|x| x.1).copied().unwrap_or((KERNEL, 0)), count(KERNEL));
+        if best.1 * 2 < k || best.0 == KERNEL { return KERNEL }
+        // A parità, o quasi, si resta su quella di prima.
+        if self.chain != KERNEL && count(self.chain) * 2 > best.1 { self.chain } else { best.0 }
+    }
+    /// Conta i fotogrammi precedenti a `until`; gli altri aspettano il prossimo giro.
+    fn push(&mut self, new: Vec<Frame>, until: i64) -> (Option<f32>, Vec<f32>) {
+        self.wait.extend(new);
+        self.wait.sort_unstable();
+        let rest = self.wait.split_off(self.wait.partition_point(|f| f.0 < until));
+        let ready = std::mem::replace(&mut self.wait, rest);
+        if !ready.is_empty() {
+            let c = self.source(&ready);
+            if c != self.chain { self.chain = c; self.last = None }
+        }
+        let mut new = Vec::with_capacity(ready.len());
+        for (x, _) in ready.into_iter().filter(|f| f.1 == self.chain) {
             if let Some(l) = self.last { let ms = ((x - l) as f64 / self.freq * 1000.0) as f32; if ms > 0.05 && ms < 1000.0 { new.push(ms) } }
             self.last = Some(x);
         }
         if new.is_empty() {
             self.quiet += 1;
-            // Windows consegna gli eventi a blocchi: un secondo vuoto non vuol dire gioco fermo.
+            // Un caricamento può fermare i fotogrammi per un attimo: il gioco non è chiuso.
             if self.quiet > 2 { self.shown = None; self.last = None }
         } else {
             self.quiet = 0;
@@ -123,18 +159,46 @@ impl Meter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const S: i64 = 10_000_000;
+    /// `fps` fotogrammi al secondo tra i secondi `a` e `b`.
+    fn frames(chain: u64, fps: i64, a: i64, b: i64) -> Vec<Frame> { (a * fps..b * fps).map(|i| (i * S / fps, chain)).collect() }
+
     #[test]
     fn conta_fps_e_un_percento() {
-        let mut m = Meter::with(10_000_000.0);
+        let mut m = Meter::with(S as f64);
         let (mut t, mut fps) = (0i64, None);
         for _ in 0..5 {
             let mut v = vec![];
-            for i in 0..100 { t += if i % 50 == 0 { 200_000 } else { 100_000 }; v.push(t) }
-            fps = m.push(v).0;
+            for i in 0..100 { t += if i % 50 == 0 { 200_000 } else { 100_000 }; v.push((t, 7)) }
+            fps = m.push(v, i64::MAX).0;
         }
         assert!((fps.unwrap() - 98.0).abs() < 1.0, "{fps:?}");
         assert!((m.low().unwrap() - 50.0).abs() < 1.0, "{:?}", m.low());
-        for _ in 0..3 { fps = m.push(vec![]).0 }
+        for _ in 0..3 { fps = m.push(vec![], i64::MAX).0 }
         assert_eq!(fps, None);
+    }
+    /// Il gioco passa da un core all'altro e ogni core consegna i suoi eventi per conto proprio, anche un secondo dopo.
+    #[test]
+    fn eventi_in_ritardo_e_in_disordine() {
+        let mut m = Meter::with(S as f64);
+        let all = frames(7, 90, 0, 12);
+        for s in 1..=10i64 {
+            // Il core i consegna a ogni secondo ciò che ha visto fino a i quarti di secondo prima.
+            let new = (0..4i64).rev().flat_map(|c| {
+                let end = s * S - c * S / 4;
+                all.iter().enumerate().filter(move |(i, f)| *i as i64 % 4 == c && f.0 >= end - S && f.0 < end).map(|x| *x.1)
+            }).collect();
+            let fps = m.push(new, (s - 1) * S).0;
+            if s > 2 { assert!((fps.unwrap() - 90.0).abs() < 1.0, "secondo {s}: {fps:?}") }
+        }
+    }
+    #[test]
+    fn sceglie_la_fonte_giusta() {
+        let run = |v: Vec<Vec<Frame>>| Meter::with(S as f64).push(v.concat(), i64::MAX).0.unwrap().round();
+        // Due swapchain: non si sommano. DirectX e kernel vedono gli stessi fotogrammi: non si sommano.
+        assert_eq!(run(vec![frames(7, 90, 0, 2), frames(8, 30, 0, 2), frames(KERNEL, 120, 0, 2)]), 90.0);
+        // Vulkan con un piccolo overlay DirectX nello stesso processo.
+        assert_eq!(run(vec![frames(8, 20, 0, 2), frames(KERNEL, 110, 0, 2)]), 110.0);
+        assert_eq!(run(vec![frames(KERNEL, 60, 0, 2)]), 60.0);
     }
 }

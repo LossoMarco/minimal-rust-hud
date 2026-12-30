@@ -1,10 +1,11 @@
 //! I due temi (Blocchi e Capsula) in tre stadi: compatta, espansa, pannello.
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
-use crate::lang::{decimal, nth, tr, K, LANGS};
+use crate::lang::{code, decimal, nth, tr, K, LANGS};
 use crate::sensors::Data;
 use crate::session::{History, Summary};
 use std::collections::VecDeque;
+use windows::{core::HSTRING, Win32::{Foundation::SYSTEMTIME, Globalization::GetDateFormatEx}};
 use windows_numerics::Vector2;
 use Theme::*;
 
@@ -62,6 +63,67 @@ fn dur(s: u32) -> String {
     match (s / 3600, s / 60 % 60) { (0, 0) => format!("{s} s"), (0, m) => format!("{m} min"), (h, m) => format!("{h} h {m} min") }
 }
 
+// ---------- orologio ----------
+/// Al posto del colore: l'orologio si disegna a parte.
+const CLOCK: usize = usize::MAX;
+/// Data nella lingua scelta, nel formato di Windows ("ddd", "dddd d MMMM"…).
+fn date(d: &Data, fmt: &str) -> String {
+    let mut b = [0u16; 80];
+    let n = unsafe { GetDateFormatEx(&HSTRING::from(code()), Default::default(), Some(&d.time), &HSTRING::from(fmt), Some(&mut b), None) };
+    String::from_utf16_lossy(&b[..(n.max(1) - 1) as usize]).trim_end_matches('.').to_string()
+}
+fn hms(t: &SYSTEMTIME, secs: bool) -> String { if secs { format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) } }
+/// Larghezza di una paletta, spazio tra due palette e tra due coppie, per palette alte `h`.
+fn flap(h: f32) -> (f32, f32, f32) { ((h * 0.64).round(), (h * 0.05).round().max(1.0), (h * 0.2).round()) }
+fn flaps_w(secs: bool, h: f32) -> f32 {
+    let ((w, gap, sep), n) = (flap(h), if secs { 3.0 } else { 2.0 });
+    n * (w * 2.0 + gap) + (n - 1.0) * sep
+}
+fn contrast(a: u32, b: u32) -> f32 { let (x, y) = (lum(a).max(lum(b)), lum(a).min(lum(b))); (x + 0.05) / (y + 0.05) }
+/// Le due metà di una paletta: stesso colore dello sfondo `c`, appena più scure o più chiare, purché le cifre si leggano sempre.
+fn flap_tones(c: u32) -> [u32; 2] {
+    let (near, far) = if lum(c) > MID { (0, 0xffffff) } else { (0xffffff, 0) };
+    let k = if near == 0 { [0.2, 0.11] } else { [0.09, 0.17] };
+    let v = k.map(|k| mix(c, near, k));
+    if v.iter().all(|x| contrast(*x, ink(c)) >= 4.5) { v } else { [mix(c, far, 0.28), mix(c, far, 0.16)] }
+}
+/// L'ora su palette ribaltabili, come nei tabelloni Solari di stazioni e aeroporti: ogni cifra è divisa a metà dal perno.
+/// Quando cambia, la metà sopra con la cifra vecchia cade sul perno e scopre quella nuova.
+/// `c` è lo sfondo che c'è dietro, `t` il colore delle cifre, `a` l'opacità delle palette.
+fn flaps(g: &Gfx, d: &Data, secs: bool, x: f32, y: f32, h: f32, cfg: &Config, c: u32, t: u32, a: f32) {
+    let (w, gap, sep) = flap(h);
+    let font = if cfg.theme == Blocchi { Font::Bold } else { Font::FBold };
+    let (size, mid, cut, tones) = (h * 0.86, y + h / 2.0, (h / 26.0).max(1.5), flap_tones(c));
+    let (new, old) = (hms(&d.time, secs), hms(&d.old, secs));
+    g.clock.set([x - 2.0, y - 2.0, flaps_w(secs, h) + 4.0, h + 4.0]);
+    // Cade accelerando, come per il suo peso: da 1 (in alto) a 0 (di taglio) a -1 (in basso).
+    let turn = ((1.0 - d.flip).powf(1.7) * std::f32::consts::PI).cos();
+    let mut x = x;
+    for (n, o) in new.chars().zip(old.chars()) {
+        if n == ':' { x += sep - gap; continue }
+        // Mezza paletta: `side` 0 sopra e 1 sotto, visibile solo tra `from` e `to` (frazioni della sua altezza, dal perno in fuori).
+        let half = |ch: char, side: usize, from: f32, to: f32, dark: f32| {
+            if to - from < 0.01 { return }
+            let (s, edge) = if side == 0 { (-1.0, mid - cut / 2.0) } else { (1.0, mid + cut / 2.0) };
+            let (p, q) = (edge + s * from * (h - cut) / 2.0, edge + s * to * (h - cut) / 2.0);
+            g.clip([x, p.min(q), w, (p - q).abs()], || {
+                g.rect_a(x, y, w, h, mix(tones[side], 0, dark), a);
+                g.text(ch.encode_utf8(&mut [0; 4]), x + w / 2.0, mid + size * 0.345, font, size, t, 1.0, Al::C);
+            });
+        };
+        if n == o || d.flip <= 0.0 { half(n, 0, 0.0, 1.0, 0.0); half(n, 1, 0.0, 1.0, 0.0) } else {
+            // Ferme dietro: sopra la cifra nuova, sotto la vecchia; si disegna solo ciò che la paletta in movimento non copre.
+            let (up, down) = (turn.max(0.0), (-turn).max(0.0));
+            half(n, 0, up, 1.0, 0.0);
+            half(o, 1, down, 1.0, 0.0);
+            let (ch, side, k) = if turn > 0.0 { (o, 0, up) } else { (n, 1, down) };
+            let edge = if side == 0 { mid - cut / 2.0 } else { mid + cut / 2.0 };
+            if k > 0.02 { g.squash(edge, k, || half(ch, side, 0.0, 1.0, (1.0 - k) * 0.3)) }
+        }
+        x += w + gap;
+    }
+}
+
 struct Item { label: &'static str, val: String, mm: String, frac: Option<f32>, comp: usize }
 fn items(cfg: &Config, d: &Data) -> Vec<Item> {
     let it = |label, val, frac, comp| Item { label, val, mm: String::new(), frac, comp };
@@ -70,10 +132,10 @@ fn items(cfg: &Config, d: &Data) -> Vec<Item> {
     let pct = |v: Option<f32>| v.map(|x| format!("{x:.0}%")).unwrap_or("–".into());
     let all = [
         it("FPS", n0(d.fps), None, FPS), it("GPU", deg(d.gpu_t), g, GPU), it("GPU", pct(d.gpu_u), g, GPU), it("VRAM", n1(d.vram), ratio(d.vram, d.vram_tot), GPU), it("CPU", deg(d.cpu_t), c, CPU),
-        it("CPU", pct(d.cpu_u), c, CPU), it("RAM", n1(d.ram), ratio(d.ram, d.ram_tot), RAM), it("Watt", n0(d.watt()), None, WATT),
+        it("CPU", pct(d.cpu_u), c, CPU), it("RAM", n1(d.ram), ratio(d.ram, d.ram_tot), RAM), it("Watt", n0(d.watt()), None, WATT), it("", hms(&d.time, false), None, CLOCK),
     ];
     all.into_iter().enumerate().filter(|(i, _)| cfg.show[*i]).map(|(i, mut x)| {
-        if let (true, Some((lo, hi))) = (cfg.show_mm(), d.mm[i]) { x.mm = format!("{lo:.0}/{hi:.0}") }
+        if let (true, Some((lo, hi))) = (cfg.show_mm(), d.mm.get(i).copied().flatten()) { x.mm = format!("{lo:.0}/{hi:.0}") }
         x
     }).collect()
 }
@@ -89,6 +151,7 @@ const TH: f32 = 48.0;
 fn pill_w(g: &Gfx, i: &Item) -> f32 {
     let mm = g.width(&i.mm, Font::FMed, 13.0);
     match i.label {
+        _ if i.comp == CLOCK => flaps_w(false, 36.0),
         "FPS" | "Watt" => g.width(&i.val, Font::FBold, 27.0) + 6.0 + g.width(if i.label == "FPS" { "fps" } else { "W" }, Font::FMed, 15.0).max(mm),
         l => 53.0 + g.width(l, Font::FMed, 15.0).max(mm),
     }
@@ -111,6 +174,16 @@ pub fn compact(g: &Gfx, cfg: &Config, d: &Data) {
         let tw = tw(cfg);
         for (k, i) in it.iter().enumerate() {
             let (x, y) = if cfg.row { (tw * k as f32, 0.0) } else { (0.0, TH * k as f32) };
+            if i.comp == CLOCK {
+                let (t, halo) = face(p[BG], cfg.clear);
+                g.rect_a(x, y, tw, TH, p[BG], a);
+                g.halo.set(halo);
+                let fw = flaps_w(false, 36.0);
+                let (day, room) = (date(d, "ddd").to_uppercase(), tw - 24.0 - fw - 6.0);
+                g.text(&day, x + 12.0, y + 29.5, Font::Bold, 15.0 * (room / g.width(&day, Font::Bold, 15.0).max(1.0)).min(1.0), t, 1.0, Al::L);
+                flaps(g, d, false, x + tw - 12.0 - fw, y + 6.0, 36.0, cfg, p[BG], t, a);
+                continue;
+            }
             let c = p[i.comp];
             // Pieno e vuoto affiancati, non sovrapposti: così la trasparenza è uniforme.
             let full = i.frac.map_or(tw, |f| (tw * f.clamp(0.0, 1.0)).round());
@@ -136,7 +209,8 @@ pub fn compact(g: &Gfx, cfg: &Config, d: &Data) {
     let mut x = 26.0;
     for i in &it {
         let wd = pill_w(g, i);
-        if i.label == "FPS" || i.label == "Watt" {
+        if i.comp == CLOCK { flaps(g, d, false, x, 12.0, 36.0, cfg, p[BG], t, a) }
+        else if i.label == "FPS" || i.label == "Watt" {
             let n = g.text(&i.val, x, 39.5, Font::FBold, 27.0, if i.comp == WATT { p[WATT] } else { t }, 1.0, Al::L);
             let (u, ux) = (if i.label == "FPS" { "fps" } else { "W" }, x + n + 6.0);
             g.text(u, ux, if i.mm.is_empty() { 39.5 } else { 25.0 }, Font::FMed, 15.0, t, 1.0, Al::L);
@@ -194,6 +268,17 @@ fn draw_block(g: &Gfx, b: &Block, c: u32, r: [f32; 4], size: f32, ch: f32, clear
     for s in &b.det { dx += g.text(s, dx, base + 27.0, Font::Bold, 16.0, t, 1.0, Al::L) + 16.0 }
     g.halo.set((0, 0.0));
 }
+/// L'orologio come blocco: data in alto e palette larghe quanto il blocco, finché c'è posto in altezza.
+fn clock_block(g: &Gfx, v: &View, [x, y, w, h]: [f32; 4], clear: u32) {
+    let (p, a, day) = (v.cfg.palette(), 1.0 - clear as f32 / 100.0, date(v.d, "dddd d MMMM"));
+    let (t, halo) = face(p[WATT], clear);
+    g.halo.set(halo);
+    g.rect_a(x, y, w, h, p[WATT], a);
+    g.text(&day, x + 20.0, y + 32.0, Font::Bold, 16.0 * ((w - 40.0) / g.width(&day, Font::Bold, 16.0).max(1.0)).min(1.0), t, 1.0, Al::L);
+    let fh = (30..=84).rev().map(|h| h as f32).find(|h| flaps_w(true, *h) <= w - 40.0).unwrap_or(30.0);
+    flaps(g, v.d, true, x + 20.0, y + 48.0 + ((h - 68.0 - fh) / 2.0).round(), fh, v.cfg, p[WATT], t, a);
+    g.halo.set((0, 0.0));
+}
 /// Le tre schede ad anello del tema Capsula: colore, valore nell'anello, frazione, righe di testo.
 fn rings(v: &View) -> [(usize, String, f32, Vec<String>); 3] {
     let d = v.d;
@@ -207,7 +292,7 @@ fn rings(v: &View) -> [(usize, String, f32, Vec<String>); 3] {
 }
 
 // ---------- espansa ----------
-pub fn expanded_size(cfg: &Config) -> (f32, f32) { if cfg.theme == Blocchi { (1232.0, 264.0) } else { (640.0, 326.0) } }
+pub fn expanded_size(cfg: &Config) -> (f32, f32) { if cfg.theme == Blocchi { (if cfg.show[TIME] { 1515.0 } else { 1232.0 }, 264.0) } else { (640.0, if cfg.show[TIME] { 390.0 } else { 326.0 }) } }
 pub fn expanded(g: &Gfx, v: &View) {
     let p = v.cfg.palette();
     if v.cfg.theme == Blocchi {
@@ -217,10 +302,11 @@ pub fn expanded(g: &Gfx, v: &View) {
             draw_block(g, b, p[b.comp], [x, 0.0, w, 264.0], if i == 0 { 84.0 } else { 62.0 }, 100.0, v.cfg.clear);
             x += w;
         }
+        if v.cfg.show[TIME] { clock_block(g, v, [x, 0.0, 283.0, 264.0], v.cfg.clear) }
         return;
     }
     let (t, halo) = face(p[BG], v.cfg.clear);
-    g.rrect(0.0, 0.0, 640.0, 326.0, 34.0, p[BG], 0.92 * (1.0 - v.cfg.clear as f32 / 100.0));
+    g.rrect(0.0, 0.0, 640.0, expanded_size(v.cfg).1, 34.0, p[BG], 0.92 * (1.0 - v.cfg.clear as f32 / 100.0));
     g.halo.set(halo);
     let n = g.text(&n0(v.d.fps), 28.0, 74.0, Font::FBold, 64.0, t, 1.0, Al::L);
     g.text("fps", 28.0 + n + 9.0, 74.0, Font::FMed, 17.0, t, 1.0, Al::L);
@@ -239,6 +325,10 @@ pub fn expanded(g: &Gfx, v: &View) {
         g.text(val, x + 46.5, 261.0, Font::FBold, 25.0, t, 1.0, Al::C);
         let y0 = 257.0 - (rows.len() as f32 - 1.0) * 10.5;
         for (k, r) in rows.iter().enumerate() { g.text(r, x + 106.0, y0 + 21.0 * k as f32, if k == 0 { Font::FBold } else { Font::FMed }, 15.0, t, if k == 0 { 1.0 } else { 0.74 }, Al::L); }
+    }
+    if v.cfg.show[TIME] {
+        g.text(&date(v.d, "dddd d MMMM"), 30.0, 350.0, Font::FBold, 19.0, t, 1.0, Al::L);
+        flaps(g, v.d, true, 610.0 - flaps_w(true, 44.0), 322.0, 44.0, v.cfg, p[BG], t, 1.0 - v.cfg.clear as f32 / 100.0);
     }
     g.halo.set((0, 0.0));
 }
@@ -273,7 +363,7 @@ impl P<'_> {
         let v = self.v;
         // Margini dei pulsanti ridotti finché le righe non bastano: due in Blocchi, tre in Capsula.
         let rows = if v.cfg.theme == Blocchi { 2 } else { 3 };
-        let names = ["FPS", tr(K::GpuT), tr(K::GpuU), tr(K::Vram), tr(K::CpuT), tr(K::CpuU), "RAM", tr(K::Power), tr(K::MinMax)];
+        let names = ["FPS", tr(K::GpuT), tr(K::GpuU), tr(K::Vram), tr(K::CpuT), tr(K::CpuU), "RAM", tr(K::Power), tr(K::Clock), tr(K::MinMax)];
         let mut boxes = vec![];
         for (pad, size) in [(32.0, 15.0), (24.0, 15.0), (18.0, 15.0), (18.0, 14.0), (16.0, 13.0), (14.0, 12.0)] {
             let (mut bx, mut by) = (x, y + 32.0);
@@ -287,10 +377,10 @@ impl P<'_> {
             if by <= y + 32.0 + 52.0 * (rows - 1) as f32 { break }
         }
         for (i, (m, b)) in names.into_iter().zip(&boxes).enumerate() {
-            let (on, a) = if i < 8 { (v.cfg.show[i], Act::Toggle(i)) } else { (v.cfg.minmax, Act::MinMax) };
+            let (on, a) = if i < v.cfg.show.len() { (v.cfg.show[i], Act::Toggle(i)) } else { (v.cfg.minmax, Act::MinMax) };
             self.button(m, b.0, b.1, b.2, on, a);
         }
-        boxes[8].1 + 44.0 - y
+        boxes[boxes.len() - 1].1 + 44.0 - y
     }
     /// Mini schermo: il segno pieno è la HUD, gli altri sono i punti predefiniti cliccabili.
     fn place(&mut self, x: f32, y: f32, w: f32, h: f32) {
@@ -464,8 +554,11 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
         g.rect(0.0, 0.0, w, top, c[FPS]);
         p.session([32.0, 28.0, w - 64.0, top - 40.0], c[FPS], (Font::Wide, 132.0), (ink(c[FPS]), 2.5), (shade(c[FPS]), 1.0));
         let bs = blocks(v);
+        let n = if v.cfg.show[TIME] { 4 } else { 3 };
+        let col = |i: usize| (w * i as f32 / n as f32).round();
+        if n == 4 { clock_block(g, v, [col(3), top, w - col(3), lh], 0) }
         for (i, b) in bs[1..].iter().enumerate() {
-            let (x0, x1) = ((w * i as f32 / 3.0).round(), (w * (i + 1) as f32 / 3.0).round());
+            let (x0, x1) = (col(i), col(i + 1));
             draw_block(g, b, c[b.comp], [x0, top, x1 - x0, lh], 56.0, 52.0, 0);
         }
         let y = top + lh + 26.0;
@@ -487,9 +580,18 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
     } else {
         let (pad, gap, rw, ch) = (24.0, 16.0, 420.0, 212.0);
         let (lw, rx) = (w - pad * 2.0 - gap - rw, w - pad - rw);
-        let sh = h - pad * 2.0 - gap - ch;
-        for r in [[pad, pad, lw, sh], [rx, pad, rw, h - pad * 2.0]] { g.rrect(r[0], r[1], r[2], r[3], 30.0, card, 1.0) }
-        p.session([pad + 28.0, pad + 26.0, lw - 56.0, sh - 44.0], card, (Font::FBold, 116.0), (c[FPS], 2.5), (c[FPS], 0.18));
+        // Orologio in una scheda tutta sua, sopra la sessione.
+        let top = if v.cfg.show[TIME] { 84.0 + gap } else { 0.0 };
+        let sh = h - pad * 2.0 - gap - ch - top;
+        if top > 0.0 {
+            let fh = 52.0;
+            let fw = flaps_w(true, fh);
+            g.rrect(pad, pad, lw, 84.0, 30.0, card, 1.0);
+            p.fit(&date(v.d, "dddd d MMMM"), pad + 28.0, pad + 49.0, lw - 56.0 - fw - 20.0, Font::FBold, 20.0, t, 1.0, Al::L);
+            flaps(g, v.d, true, pad + lw - 28.0 - fw, pad + 16.0, fh, v.cfg, card, t, 1.0);
+        }
+        for r in [[pad, pad + top, lw, sh], [rx, pad, rw, h - pad * 2.0]] { g.rrect(r[0], r[1], r[2], r[3], 30.0, card, 1.0) }
+        p.session([pad + 28.0, pad + top + 26.0, lw - 56.0, sh - 44.0], card, (Font::FBold, 116.0), (c[FPS], 2.5), (c[FPS], 0.18));
         let cw = (lw - gap * 2.0) / 3.0;
         for (i, (k, val, f, rows)) in rings(v).iter().enumerate() {
             let (x, y) = (pad + (cw + gap) * i as f32, h - pad - ch);
@@ -525,13 +627,14 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn cr(a: u32, b: u32) -> f32 { let (x, y) = (lum(a).max(lum(b)), lum(a).min(lum(b))); (x + 0.05) / (y + 0.05) }
+    use super::contrast as cr;
     #[test]
     fn testo_leggibile_su_ogni_colore() {
         for r in (0..=255).step_by(15) { for g in (0..=255).step_by(15) { for b in (0..=255).step_by(15) {
             let c = r << 16 | g << 8 | b;
             assert!(cr(c, ink(c)) >= 4.3, "{c:06x} {}", cr(c, ink(c)));
             assert!(cr(tint(c), ink(c)) >= 4.3, "tinta di {c:06x} {}", cr(tint(c), ink(c)));
+            for x in flap_tones(c) { assert!(cr(x, ink(c)) >= 4.3 && x != c, "paletta di {c:06x}: {x:06x} {}", cr(x, ink(c))) }
             for clear in [0, 45, 50, 90] { let (t, (h, _)) = face(c, clear); assert!(cr(t, h) >= 4.3, "alone di {c:06x} al {clear}%: {}", cr(t, h)) }
         } } }
     }
@@ -557,6 +660,33 @@ mod tests {
             }
         } } } }
         assert!(errors.is_empty(), "{errors:#?}");
+    }
+    /// Rifare il solo orologio dà gli stessi pixel di un disegno completo, a ogni scala e punto dell'animazione.
+    #[test]
+    fn animazione_ridisegna_solo_l_orologio() {
+        let res = crate::gfx::Res::new().unwrap();
+        let (mut a, mut b) = (crate::gfx::Gfx::new(&res).unwrap(), crate::gfx::Gfx::new(&res).unwrap());
+        let (hist, s, mut d) = (crate::demo::history(1), crate::demo::session(), crate::demo::data(0));
+        d.old = SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time };
+        for theme in [Blocchi, Capsula] { for clear in [0, 60] { for scale in [0.7, 1.0, 1.25] { for what in 0..3 {
+            let cfg = Config { theme, clear, ..Default::default() };
+            let (w, h) = match what { 0 => compact_size(&a, &cfg, &d), 1 => expanded_size(&cfg), _ => PANEL };
+            let size = ((w * scale) as i32, (h * scale) as i32);
+            let draw = |g: &Gfx, flip: f32| {
+                let d = Data { flip, ..d.clone() };
+                let v = View { cfg: &cfg, d: &d, hist: &hist, ses: Some(&s), live: true, note: None, busy_keys: &[], capture: None, auto: false, hover: None, focus: None };
+                match what { 0 => compact(g, &cfg, &d), 1 => expanded(g, &v), _ => { panel(g, &v, w, h); } }
+            };
+            a.begin(size.0, size.1, scale).unwrap(); draw(&a, 1.0); a.end().unwrap();
+            let first = a.pixels().to_vec();
+            for flip in [0.6, 0.2, 0.0] {
+                let r = a.redo_clock(|| draw(&a, flip)).unwrap();
+                assert!(r[2] > 0 && r[3] > 0 && r[0] + r[2] <= size.0 && r[1] + r[3] <= size.1, "{r:?} {size:?}");
+                b.begin(size.0, size.1, scale).unwrap(); draw(&b, flip); b.end().unwrap();
+                assert!(a.pixels() == b.pixels(), "{theme:?} {clear} {scale} {what} {flip}");
+            }
+            assert!(first != a.pixels());
+        } } } }
     }
     #[test]
     fn durate() { assert_eq!((dur(45), dur(720), dur(6480)), ("45 s".into(), "12 min".into(), "1 h 48 min".into())) }

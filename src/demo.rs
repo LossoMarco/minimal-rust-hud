@@ -1,5 +1,6 @@
 //! Dati simulati (7800X3D + RTX 5070) per provare la grafica senza giocare: `hud --demo`, `hud --foto cartella`.
 use crate::{config::*, lang::{self, tr, K}, gfx::{Gfx, Res}, sensors::Data, session::*, ui};
+use windows::Win32::Foundation::SYSTEMTIME;
 
 fn wave(t: f32, a: f32, b: f32, c: f32, p: f32) -> f32 { a * (t * 0.21 + p).sin() + b * (t * 0.57 + p * 2.0 + 1.0).sin() + c * (t * 1.7 + p * 3.0 + 2.0).sin() }
 
@@ -11,6 +12,7 @@ pub fn data(i: i32) -> Data {
         gpu_w: Some(221.0 + wave(t, 5.0, 4.0, 3.0, 1.0)), gpu_mhz: Some(2730.0 + wave(t, 12.0, 8.0, 5.0, 3.0)), vram: Some(8.1), vram_tot: Some(12.0),
         cpu_name: "Ryzen 7 7800X3D".into(), cpu_u: Some(41.0 + wave(t, 4.0, 3.0, 3.0, 4.0)), cpu_t: Some(71.0 + wave(t, 1.0, 0.8, 0.5, 5.0)),
         cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), mm: Default::default(),
+        time: SYSTEMTIME { wYear: 2026, wMonth: 12, wDayOfWeek: 3, wDay: 30, wHour: 21, wMinute: 47, wSecond: (36 + i).rem_euclid(60) as u16, ..Default::default() }, ..Default::default()
     }
 }
 pub fn history(t: i32) -> History {
@@ -38,17 +40,27 @@ pub fn shots(dir: &str, code: &str) -> windows::core::Result<()> {
         b.extend(g.w.to_le_bytes()); b.extend(g.h.to_le_bytes()); b.extend(g.pixels());
         let _ = std::fs::write(std::path::Path::new(dir).join(format!("{n}.raw")), b);
     };
-    let blank = (Data { gpu_name: "GPU".into(), cpu_name: "Ryzen AI 7 PRO 350".into(), cpu_u: Some(12.0), ram: Some(9.6), ram_tot: Some(31.0), cpu_ghz: Some(2.4), ..Default::default() }, History::default());
+    let blank = (Data { gpu_name: "GPU".into(), cpu_name: "Ryzen AI 7 PRO 350".into(), cpu_u: Some(12.0), ram: Some(9.6), ram_tot: Some(31.0), cpu_ghz: Some(2.4), time: data(0).time, ..Default::default() }, History::default());
     let mut cfgs = vec![];
     for (t, th) in [Theme::Blocchi, Theme::Capsula].into_iter().enumerate() {
         cfgs.push((format!("{t}"), Config { theme: th, ..Default::default() }, false));
-        let mut c = Config { theme: th, show: [true; 8], pos: [31.0, 0.0], row: true, scale: 140, clear: 45, ..Default::default() };
+        let mut c = Config { theme: th, show: [true; 9], pos: [31.0, 0.0], row: true, scale: 140, clear: 45, ..Default::default() };
         c.colors[t] = PRESETS[t][3].1;
         cfgs.push((format!("{t}-variante"), c, false));
         cfgs.push((format!("{t}-velo"), Config { theme: th, clear: 80, minmax: false, ..Default::default() }, false));
         cfgs.push((format!("{t}-vuoto"), Config { theme: th, ..Default::default() }, true));
     }
     for c in &mut cfgs { c.1.lang = l }
+    for (n, cfg, _) in cfgs.iter().filter(|c| c.0.len() == 1) {
+        for (i, flip) in [0.62, 0.42, 0.2].into_iter().enumerate() {
+            let d = Data { old: SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time }, flip, ..d.clone() };
+            let (w, ht) = ui::compact_size(&g, cfg, &d);
+            g.begin(w as i32, ht as i32, 1.0)?; ui::compact(&g, cfg, &d); g.end()?; save(&g, &format!("{n}-caduta{i}"));
+            let v = ui::View { cfg, d: &d, hist: &h, ses: None, live: false, note: None, busy_keys: &[], capture: None, auto: false, hover: None, focus: None };
+            let (w, ht) = ui::expanded_size(cfg);
+            g.begin(w as i32, ht as i32, 1.0)?; ui::expanded(&g, &v); g.end()?; save(&g, &format!("{n}-caduta{i}-espansa"));
+        }
+    }
     for (n, cfg, empty) in &cfgs {
         let (d, h) = if *empty { (&blank.0, &blank.1) } else { (&d, &h) };
         let note = empty.then_some((tr(K::Admin), ui::Act::Admin));

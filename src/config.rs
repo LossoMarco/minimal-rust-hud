@@ -31,8 +31,10 @@ pub const PRESETS: [[(&str, Palette); 5]; 2] = [
     ],
 ];
 
-/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt.
-const METRIC_KEYS: [&str; 8] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt"];
+/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt, orologio.
+const METRIC_KEYS: [&str; 9] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt", "orologio"];
+/// Posizione dell'orologio in `Config::show`.
+pub const TIME: usize = 8;
 const COLOR_KEYS: [&str; 6] = ["fps", "gpu", "cpu", "ram", "sfondo", "watt"];
 
 /// Punti predefiniti: angoli e metà dei lati.
@@ -48,7 +50,7 @@ pub struct Config {
     pub lang: usize,
     pub theme: Theme,
     pub colors: [Palette; 2],
-    pub show: [bool; 8],
+    pub show: [bool; 9],
     /// Posizione in percentuale dello spazio libero: 0,0 = in alto a sinistra, 100,100 = in basso a destra.
     pub pos: [f32; 2],
     /// Tema Blocchi: tessere affiancate invece che in colonna.
@@ -70,7 +72,7 @@ impl Default for Config {
             lang: 0,
             theme: Theme::Blocchi,
             colors: [PRESETS[0][0].1, PRESETS[1][0].1],
-            show: [true, true, false, false, true, false, true, false],
+            show: [true, true, false, false, true, false, true, false, true],
             pos: [100.0, 0.0],
             row: false,
             scale: 100,

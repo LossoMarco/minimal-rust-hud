@@ -16,6 +16,10 @@ pub struct Data {
     pub ram: Option<f32>, pub ram_tot: Option<f32>,
     /// Minimo e massimo nel tempo della media, nell'ordine di `config::METRICS`.
     pub mm: [Option<(f32, f32)>; 8],
+    /// Ora locale.
+    pub time: SYSTEMTIME,
+    /// Ora mostrata prima e quanto manca alla fine del ribaltamento delle palette: 1 appena iniziato, 0 ferme.
+    pub old: SYSTEMTIME, pub flip: f32,
 }
 impl Data {
     pub fn watt(&self) -> Option<f32> {
@@ -32,6 +36,8 @@ struct Nvml {
     power: unsafe extern "C" fn(Dev, *mut u32) -> i32,
     clock: unsafe extern "C" fn(Dev, u32, *mut u32) -> i32,
     mem: unsafe extern "C" fn(Dev, *mut [u64; 3]) -> i32,
+    /// Versione, totale, riservata, libera, usata. Manca nei driver più vecchi.
+    mem2: Option<unsafe extern "C" fn(Dev, *mut [u64; 5]) -> i32>,
 }
 impl Nvml {
     fn new() -> Option<(Nvml, String)> {
@@ -50,6 +56,7 @@ impl Nvml {
             Some((Nvml {
                 dev, util: f!("nvmlDeviceGetUtilizationRates"), temp: f!("nvmlDeviceGetTemperature"), power: f!("nvmlDeviceGetPowerUsage"),
                 clock: f!("nvmlDeviceGetClockInfo"), mem: f!("nvmlDeviceGetMemoryInfo"),
+                mem2: GetProcAddress(h, s!("nvmlDeviceGetMemoryInfo_v2")).map(|f| std::mem::transmute(f)),
             }, n))
         }
     }
@@ -61,7 +68,10 @@ impl Nvml {
             d.gpu_t = ((self.temp)(self.dev, 0, &mut x) == 0).then_some(x as f32);
             d.gpu_w = ((self.power)(self.dev, &mut x) == 0).then(|| x as f32 / 1000.0);
             d.gpu_mhz = ((self.clock)(self.dev, 0, &mut x) == 0).then(|| x as f32);
-            if (self.mem)(self.dev, &mut m) == 0 { d.vram_tot = Some(m[0] as f32 / GB); d.vram = Some(m[2] as f32 / GB) }
+            // La prima lettura conta come usata anche la memoria che il driver riserva per sé; la seconda no, come nvidia-smi.
+            let mut m2 = [2 << 24 | size_of::<[u64; 5]>() as u64, 0, 0, 0, 0];
+            if self.mem2.is_some_and(|f| f(self.dev, &mut m2) == 0) { d.vram_tot = Some(m2[1] as f32 / GB); d.vram = Some(m2[4] as f32 / GB) }
+            else if (self.mem)(self.dev, &mut m) == 0 { d.vram_tot = Some(m[0] as f32 / GB); d.vram = Some(m[2] as f32 / GB) }
         }
     }
 }
@@ -149,7 +159,7 @@ impl Sensors {
     /// Il driver può essere installato a HUD aperta: si riprova senza riavviare.
     pub fn retry_driver(&mut self) { if self.admin && self.pawn.is_none() { self.pawn = Pawn::new() } }
     pub fn read(&mut self) -> Data {
-        let mut d = Data { gpu_name: self.names.0.clone(), cpu_name: self.names.1.clone(), ..Default::default() };
+        let mut d = Data { gpu_name: self.names.0.clone(), cpu_name: self.names.1.clone(), time: unsafe { GetLocalTime() }, ..Default::default() };
         if let Some(n) = &self.nv { n.read(&mut d) }
         else if !self.kmt.as_mut().is_some_and(|k| k.read(&mut d)) { self.kmt = Kmt::new() }
         if let Some(p) = &mut self.pawn { p.read(&mut d) }

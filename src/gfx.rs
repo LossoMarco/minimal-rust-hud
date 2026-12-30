@@ -90,6 +90,9 @@ pub struct Gfx {
     pub h: i32,
     /// Alone dietro al testo (colore, forza): tiene leggibili i numeri quando lo sfondo è trasparente.
     pub halo: Cell<(u32, f32)>,
+    scale: f32,
+    /// Riquadro dell'orologio nell'ultimo disegno: durante l'animazione si ridisegna solo quello.
+    pub clock: Cell<[f32; 4]>,
 }
 
 fn col(c: u32, a: f32) -> D2D1_COLOR_F {
@@ -108,7 +111,7 @@ impl Gfx {
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = rt.CreateSolidColorBrush(&col(0, 1.0), None)?;
             let dc = CreateCompatibleDC(None);
-            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)) })
+            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)), scale: 1.0, clock: Cell::new([0.0; 4]) })
         }
     }
 
@@ -124,12 +127,32 @@ impl Gfx {
                 if self.bmp.is_invalid() { self.stock = old } else { let _ = DeleteObject(self.bmp.into()); }
                 (self.bmp, self.bits, self.w, self.h) = (b, bits as _, w, h);
             }
-            self.rt.BindDC(self.dc, &RECT { left: 0, top: 0, right: w, bottom: h })?;
-            self.rt.BeginDraw();
+            self.scale = scale;
+            self.clock.set([0.0; 4]);
+            self.start()?;
             self.rt.Clear(Some(&col(0, 0.0)));
-            self.rt.SetTransform(&Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: 0.0, m32: 0.0 });
         }
         Ok(())
+    }
+    fn start(&self) -> Result<()> {
+        unsafe {
+            self.rt.BindDC(self.dc, &RECT { left: 0, top: 0, right: self.w, bottom: self.h })?;
+            self.rt.BeginDraw();
+            self.rt.SetTransform(&Matrix3x2 { m11: self.scale, m12: 0.0, m21: 0.0, m22: self.scale, m31: 0.0, m32: 0.0 });
+        }
+        Ok(())
+    }
+    /// Rifà il solo riquadro dell'orologio sopra il disegno precedente: `draw` disegna tutto, il resto viene scartato.
+    /// Restituisce il riquadro cambiato, in pixel; `None` se l'orologio non c'è.
+    pub fn redo_clock(&self, draw: impl FnOnce()) -> Option<[i32; 4]> {
+        let [x, y, w, h] = self.clock.get();
+        if w == 0.0 || self.bits.is_null() { return None }
+        self.start().ok()?;
+        self.clip([x, y, w, h], || { unsafe { self.rt.Clear(Some(&col(0, 0.0))) } draw() });
+        self.end().ok()?;
+        let s = self.scale;
+        let (l, t) = (((x * s).floor() as i32).max(0), ((y * s).floor() as i32).max(0));
+        Some([l, t, (((x + w) * s).ceil() as i32).min(self.w) - l, (((y + h) * s).ceil() as i32).min(self.h) - t])
     }
     pub fn end(&self) -> Result<()> { unsafe { self.rt.EndDraw(None, None)?; let _ = GdiFlush(); } Ok(()) }
     pub fn pixels(&self) -> &[u8] {
@@ -151,6 +174,20 @@ impl Gfx {
     pub fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32, a: f32) {
         let r = r.min(w / 2.0).min(h / 2.0);
         unsafe { self.rt.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: rc(x, y, w, h), radiusX: r, radiusY: r }, self.b(c, a)) }
+    }
+    /// Disegna solo dentro il rettangolo.
+    pub fn clip(&self, [x, y, w, h]: [f32; 4], draw: impl FnOnce()) {
+        unsafe { self.rt.PushAxisAlignedClip(&rc(x, y, w, h), D2D1_ANTIALIAS_MODE_ALIASED); }
+        draw();
+        unsafe { self.rt.PopAxisAlignedClip(); }
+    }
+    /// Disegna schiacciato in verticale di `k` verso la linea `y`: è una paletta che ruota sul perno.
+    pub fn squash(&self, y: f32, k: f32, draw: impl FnOnce()) {
+        let s = self.scale;
+        let m = |k: f32| Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s * k, m31: 0.0, m32: s * y * (1.0 - k) };
+        unsafe { self.rt.SetTransform(&m(k)); }
+        draw();
+        unsafe { self.rt.SetTransform(&m(1.0)); }
     }
     pub fn outline(&self, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32, a: f32, sw: f32) {
         let r = r.min(w / 2.0).min(h / 2.0);

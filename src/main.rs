@@ -21,7 +21,7 @@ use ui::{Act, Hit, View};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::{Dwm::*, Gdi::*};
-use windows::Win32::System::{LibraryLoader::*, Threading::*};
+use windows::Win32::System::{LibraryLoader::*, SystemInformation::GetLocalTime, Threading::*};
 use windows::Win32::UI::{Controls::{Dialogs::*, WM_MOUSELEAVE}, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*};
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -33,6 +33,8 @@ const NOT_GAMES: &[&str] = &["hud", "explorer", "dwm", "chrome", "msedge", "fire
     "discord", "obs64", "steam", "steamwebhelper", "epicgameslauncher", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "lockapp", "windowsterminal", "snippingtool", "spotify",
     "taskmgr", "applicationframehost", "systemsettings", "shellhost", "notepad", "cmd", "powershell", "pwsh", "conhost", "slack", "teams", "ms-teams", "outlook", "winword", "excel", "whatsapp", "telegram"];
 
+/// Durata del ribaltamento delle palette dell'orologio, in millisecondi.
+const FLIP: f32 = 420.0;
 /// Secondi per premere una nuova scorciatoia.
 const CAPTURE_SECS: u32 = 8;
 
@@ -48,6 +50,8 @@ struct App {
     /// Avvio con Windows attivo; gioco in finestra: processo e secondi di fila con abbastanza fotogrammi.
     auto: bool, steady: (u32, u32), front: u32,
     drag: Option<POINT>, slide: Option<(usize, [f32; 4])>, ticks: u32,
+    /// Inizio del ribaltamento in corso; posizione della HUD sullo schermo.
+    flip: Option<std::time::Instant>, at: POINT,
 }
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
 /// Finestre tipiche dei programmi da scrivania (browser, app Electron, WinUI, WPF, terminali): mai giochi, se non a schermo intero.
@@ -114,7 +118,7 @@ impl App {
 
     /// Un giro al secondo: gioco in primo piano, sensori, storico, disegno.
     fn tick(&mut self) {
-        let mut frames = vec![];
+        let (mut frames, old) = (vec![], self.d.time);
         if let Some(t) = &mut self.demo {
             *t += 1;
             self.d = demo::data(*t);
@@ -122,13 +126,17 @@ impl App {
             self.find_game();
             self.ticks = self.ticks.wrapping_add(1);
             if self.ticks % 5 == 0 { self.sensors.retry_driver() }
-            let (f, new) = self.meter.push(fps::drain());
+            let (f, new) = self.meter.tick();
             self.d = self.sensors.read();
             self.d.fps = f;
             if self.front != 0 { self.steady = steady(self.steady, self.front, f) }
             if self.expanded { self.d.low = self.meter.low() }
             frames = new;
         }
+        self.d.old = if old.wYear == 0 { self.d.time } else { old };
+        self.d.flip = if self.flips() && animations() { 1.0 } else { 0.0 };
+        // Il prossimo giro cade appena dopo lo scatto del secondo, così l'orologio non ne salta nessuno.
+        unsafe { SetTimer(Some(self.hwnd), 1, 1020 - GetLocalTime().wMilliseconds as u32, None); }
         self.hist.push(&self.d);
         self.win.push(&self.d);
         self.s = self.win.mean(&self.d, self.cfg.secs());
@@ -137,7 +145,32 @@ impl App {
         if let Some(c) = &mut self.capture { c.left -= 1; if c.left == 0 { self.bind() } }
         self.grab();
         self.draw_overlay(false);
-        unsafe { if IsWindowVisible(self.panel).as_bool() && !IsIconic(self.panel).as_bool() { let _ = InvalidateRect(Some(self.panel), None, false); } }
+        if self.panel_open() { unsafe { let _ = InvalidateRect(Some(self.panel), None, false); } }
+        if self.d.flip > 0.0 { self.flip = Some(std::time::Instant::now()); unsafe { SetTimer(Some(self.hwnd), 2, 15, None); } }
+    }
+    fn panel_open(&self) -> bool { unsafe { IsWindowVisible(self.panel).as_bool() && !IsIconic(self.panel).as_bool() } }
+    /// Nella HUD compatta non ci sono i secondi: si muove solo quando cambia il minuto.
+    fn overlay_flips(&self) -> bool { self.shown && (self.expanded || (self.d.time.wHour, self.d.time.wMinute) != (self.d.old.wHour, self.d.old.wMinute)) }
+    fn flips(&self) -> bool { self.cfg.show[TIME] && self.d.time != self.d.old && (self.panel_open() || self.overlay_flips()) }
+    /// Un fotogramma del ribaltamento: si rifà solo il riquadro dell'orologio, poi il timer si spegne fino al prossimo scatto.
+    fn animate(&mut self) {
+        let left = self.flip.map_or(0.0, |t| 1.0 - t.elapsed().as_secs_f32() * 1000.0 / FLIP).max(0.0);
+        (self.d.flip, self.s.flip) = (left, left);
+        if left == 0.0 { self.flip = None; unsafe { let _ = KillTimer(Some(self.hwnd), 2); } }
+        if self.overlay_flips() {
+            let draw = || if self.expanded { ui::expanded(&self.g, &self.make_view(None, false)) } else { ui::compact(&self.g, &self.cfg, &self.s) };
+            if self.g.redo_clock(draw).is_some() { self.show_overlay() }
+        }
+        if !self.panel_open() { return }
+        let Some(g) = &self.pg else { return };
+        let mut r = RECT::default();
+        unsafe { let _ = GetClientRect(self.panel, &mut r); }
+        // Finestra appena ridimensionata: ci pensa il disegno completo.
+        if (r.right, r.bottom) != (g.w, g.h) { return }
+        let ((ses, live), s) = (self.view(), panel_scale(self.panel, r.right as f32, r.bottom as f32));
+        if let Some([x, y, w, h]) = g.redo_clock(|| { ui::panel(g, &self.make_view(ses.as_ref(), live), r.right as f32 / s, r.bottom as f32 / s); }) {
+            unsafe { let dc = GetDC(Some(self.panel)); let _ = BitBlt(dc, x, y, w, h, Some(g.dc), x, y, SRCCOPY); ReleaseDC(Some(self.panel), dc); }
+        }
     }
     fn find_game(&mut self) {
         unsafe {
@@ -242,10 +275,15 @@ impl App {
             if self.g.begin(w, h, s).is_err() { return }
             if self.expanded { ui::expanded(&self.g, &self.make_view(None, false)) } else { ui::compact(&self.g, &self.cfg, &self.s) }
             if self.g.end().is_err() { return }
-            let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-            let _ = UpdateLayeredWindow(self.hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: w, cy: h }), Some(self.g.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA);
+            self.at = POINT { x, y };
+            self.show_overlay();
             if !self.shown { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); self.shown = true; }
         }
+    }
+    /// Porta sullo schermo il disegno della HUD.
+    fn show_overlay(&self) {
+        let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        unsafe { let _ = UpdateLayeredWindow(self.hwnd, None, Some(&self.at), Some(&SIZE { cx: self.g.w, cy: self.g.h }), Some(self.g.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA); }
     }
     fn make_view<'a>(&'a self, ses: Option<&'a Summary>, live: bool) -> View<'a> {
         View { cfg: &self.cfg, d: &self.s, hist: &self.hist, ses, live, note: self.note(), busy_keys: &self.busy, capture: self.capture, auto: self.auto, hover: self.hover, focus: self.focus }
@@ -310,6 +348,12 @@ impl App {
     }
 }
 
+/// Rispetta l'impostazione di Windows che spegne le animazioni.
+fn animations() -> bool {
+    let mut on = BOOL(1);
+    unsafe { let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), Default::default()); }
+    on.as_bool()
+}
 /// Scala del pannello: DPI del monitor, ridotta se la finestra è più piccola del minimo.
 fn panel_scale(h: HWND, w: f32, ht: f32) -> f32 { (unsafe { GetDpiForWindow(h) } as f32 / 96.0).min(w / ui::PANEL_MIN.0).min(ht / ui::PANEL_MIN.1).max(0.2) }
 
@@ -410,7 +454,7 @@ fn point(l: LPARAM) -> POINT { POINT { x: (l.0 & 0xffff) as i16 as i32, y: (l.0 
 
 unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
-        WM_TIMER => { app(|a| a.tick()); }
+        WM_TIMER => { app(|a| if w.0 == 2 { a.animate() } else { a.tick() }); }
         WM_HOTKEY => hotkey(w.0),
         WM_OPEN => show_panel(),
         WM_CLOSE => PostQuitMessage(0),
@@ -551,7 +595,7 @@ fn main() -> Result<()> {
         APP.with(|a| *a.borrow_mut() = Some(App {
             g: Gfx::new(&res).unwrap(), pg: None, hwnd, panel, sensors, meter: fps::Meter::new(), status, d: Data::default(), win: Window::default(), s: Data::default(), hist: History::default(), rec: None,
             last: if demo { Some(demo::session()) } else { Summary::load() }, game: None, seen: (0, false), expanded: false, visible: true, shown: false, key: String::new(),
-            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, icon, demo: demo.then_some(0), cfg, res, auto: startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0,
+            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, icon, demo: demo.then_some(0), cfg, res, auto: startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0, flip: None, at: POINT::default(),
         }));
         app(|a| a.bind());
         tray(hwnd, icon, NIM_ADD);
