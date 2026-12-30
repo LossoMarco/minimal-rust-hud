@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | show or hide |
 | Ctrl+Alt+P | open the panel |
 
-Click a shortcut in the panel to change it. Settings are saved in `%APPDATA%\HUD\hud.ini`.
+In the panel, click a shortcut to run it, or the pencil beside it to change it. Settings are saved in `%APPDATA%\HUD\hud.ini`.
 
 ## Good to know
 

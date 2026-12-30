@@ -9,13 +9,17 @@ use windows_numerics::Vector2;
 use Theme::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Act { Toggle(usize), Theme(Theme), Pick(usize), Preset(usize), Point(usize), Slide(usize), Row, MinMax, Startup, Lang, Key(usize), OnlyGame, Admin, Driver }
+pub enum Act { Toggle(usize), Theme(Theme), Pick(usize), Preset(usize), Point(usize), Slide(usize), Row, MinMax, Startup, Lang, Run(usize), Key(usize), OnlyGame, Admin, Driver }
 pub type Hit = ([f32; 4], Act);
+
+/// Scorciatoia in attesa dei tasti nuovi: quale, secondi rimasti, combinazione appena rifiutata perché già di un altro comando.
+#[derive(Clone, Copy)]
+pub struct Capture { pub slot: usize, pub left: u32, pub taken: Option<Key> }
 
 pub struct View<'a> {
     pub cfg: &'a Config, pub d: &'a Data, pub hist: &'a History,
     pub ses: Option<&'a Summary>, pub live: bool,
-    pub note: Option<(&'a str, Act)>, pub busy_keys: &'a [Key], pub capture: Option<usize>, pub auto: bool,
+    pub note: Option<(&'a str, Act)>, pub busy_keys: &'a [Key], pub capture: Option<Capture>, pub auto: bool,
     pub hover: Option<Act>, pub focus: Option<usize>,
 }
 
@@ -361,21 +365,29 @@ impl P<'_> {
         }
         160.0
     }
-    /// Le quattro scorciatoie, due per riga: un clic e si premono i tasti nuovi.
+    /// Le quattro scorciatoie, due per riga: il pulsante fa la stessa cosa dei tasti, la matita accanto li cambia.
     fn keys(&mut self, x: f32, y: f32, w: f32) {
         let (v, cw) = (self.v, (w - 8.0) / 2.0);
         for (i, name) in [K::Theme, K::Expand, K::Hide, K::Panel].map(tr).into_iter().enumerate() {
             let (bx, by) = (x + (cw + 8.0) * (i % 2) as f32, y + 36.0 * (i / 2) as f32);
-            let on = v.capture == Some(i);
-            let mut c = if on { self.k.ink } else { self.k.off };
-            if v.hover == Some(Act::Key(i)) { c = mix(c, if on { self.k.bg } else { self.k.ink }, 0.14) }
-            self.g.rrect(bx, by, cw, 31.0, self.k.radius, c, 1.0);
-            let key = v.cfg.keys[i];
-            let t = if on { tr(K::Press).into() } else if v.busy_keys.contains(&key) { format!("{name}: {}", tr(K::InUse)) } else { format!("{name}  {}", key_name(key)) };
-            // Le combinazioni lunghe si stringono per restare nel pulsante.
-            let size = 14.0 * ((cw - 16.0) / self.g.width(&t, self.k.bold, 14.0)).min(1.0);
-            self.g.text(&t, bx + cw / 2.0, by + 20.5, self.k.bold, size, ink(c), 1.0, Al::C);
-            self.hits.push(([bx, by, cw, 31.0], Act::Key(i)));
+            let cap = v.capture.filter(|c| c.slot == i);
+            let (on, key) = (cap.is_some(), v.cfg.keys[i]);
+            let t = if let Some(c) = cap { c.taken.map(|k| format!("{}: {}", key_name(k), tr(K::InUse))).unwrap_or_else(|| format!("{} {}", tr(K::Press), c.left)) }
+                else if v.busy_keys.contains(&key) { format!("{name}: {}", tr(K::InUse)) } else { format!("{name}  {}", key_name(key)) };
+            // Durante la scelta il pulsante occupa tutta la larghezza e un clic la annulla.
+            let mut part = |s: &str, bx: f32, bw: f32, size: f32, a: Act| {
+                let mut c = if on { self.k.ink } else { self.k.off };
+                if v.hover == Some(a) { c = mix(c, if on { self.k.bg } else { self.k.ink }, 0.14) }
+                self.g.rrect(bx, by, bw, 31.0, self.k.radius.min(15.5), c, 1.0);
+                // Le combinazioni lunghe si stringono per restare nel pulsante.
+                let size = size * ((bw - 12.0) / self.g.width(s, self.k.bold, size)).min(1.0);
+                self.g.text(s, bx + bw / 2.0, by + 20.5, self.k.bold, size, ink(c), 1.0, Al::C);
+                self.hits.push(([bx, by, bw, 31.0], a));
+            };
+            if on { part(&t, bx, cw, 14.0, Act::Key(i)) } else {
+                part(&t, bx, cw - 34.0, 14.0, Act::Run(i));
+                part("✎", bx + cw - 31.0, 31.0, 17.0, Act::Key(i));
+            }
         }
     }
     /// Sessione: titolo, media grande, cifre e grafico.
@@ -532,7 +544,7 @@ mod tests {
         let mut errors = vec![];
         for lang in 0..LANGS.len() { crate::lang::set(lang); for theme in [Blocchi, Capsula] { for ses in [Some(&s), None] { for key in [K::Admin, K::Driver] {
             let cfg = Config { lang, theme, ..Default::default() };
-            let v = View { cfg: &cfg, d: &d, hist: &hist, ses, live: true, note: Some((tr(key), Act::Admin)), busy_keys: &KEYS[..2], capture: Some(2), auto: false, hover: None, focus: None };
+            let v = View { cfg: &cfg, d: &d, hist: &hist, ses, live: true, note: Some((tr(key), Act::Admin)), busy_keys: &KEYS[..2], capture: Some(Capture { slot: 2, left: 8, taken: None }), auto: false, hover: None, focus: None };
             let (w, h) = PANEL_MIN;
             g.begin(w as i32, h as i32, 1.0).unwrap();
             let hits = panel(&g, &v, w, h);

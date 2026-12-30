@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | ein- oder ausblenden |
 | Ctrl+Alt+P | Panel öffnen |
 
-Zum Ändern im Panel auf das Kürzel klicken. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
+Im Panel führt ein Klick auf das Kürzel den Befehl aus, ein Klick auf den Stift daneben ändert es. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
 
 ## Gut zu wissen
 

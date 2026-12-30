@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | göster veya gizle |
 | Ctrl+Alt+P | paneli aç |
 
-Değiştirmek için paneldeki kısayola tıkla. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
+Panelde çalıştırmak için kısayola, değiştirmek için yanındaki kaleme tıkla. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
 
 ## Bilinmesi gerekenler
 

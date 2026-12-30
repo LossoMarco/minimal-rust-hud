@@ -52,7 +52,7 @@ pub fn shots(dir: &str, code: &str) -> windows::core::Result<()> {
     for (n, cfg, empty) in &cfgs {
         let (d, h) = if *empty { (&blank.0, &blank.1) } else { (&d, &h) };
         let note = empty.then_some((tr(K::Admin), ui::Act::Admin));
-        let v = ui::View { cfg, d, hist: h, ses: (!empty).then_some(&s), live: false, note, busy_keys: if *empty { &[KEYS[1]] } else { &[] }, capture: empty.then_some(2), auto: *empty, hover: None, focus: empty.then_some(3) };
+        let v = ui::View { cfg, d, hist: h, ses: (!empty).then_some(&s), live: false, note, busy_keys: if *empty { &[KEYS[1]] } else { &[] }, capture: empty.then_some(ui::Capture { slot: 2, left: 8, taken: None }), auto: *empty, hover: None, focus: empty.then_some(3) };
         let (w, ht) = ui::compact_size(&g, cfg, d);
         g.begin(w as i32, ht as i32, 1.0)?; ui::compact(&g, cfg, d); g.end()?; save(&g, &format!("{n}-1compatta"));
         let (w, ht) = ui::expanded_size(cfg);

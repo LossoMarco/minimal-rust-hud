@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | mostrar ou ocultar |
 | Ctrl+Alt+P | abrir o painel |
 
-Clique num atalho no painel para o alterar. As definições ficam em `%APPDATA%\HUD\hud.ini`.
+No painel, clique num atalho para o executar, ou no lápis ao lado para o alterar. As definições ficam em `%APPDATA%\HUD\hud.ini`.
 
 ## Convém saber
 

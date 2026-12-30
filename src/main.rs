@@ -33,6 +33,9 @@ const NOT_GAMES: &[&str] = &["hud", "explorer", "dwm", "chrome", "msedge", "fire
     "discord", "obs64", "steam", "steamwebhelper", "epicgameslauncher", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "lockapp", "windowsterminal", "snippingtool", "spotify",
     "taskmgr", "applicationframehost", "systemsettings", "shellhost", "notepad", "cmd", "powershell", "pwsh", "conhost", "slack", "teams", "ms-teams", "outlook", "winword", "excel", "whatsapp", "telegram"];
 
+/// Secondi per premere una nuova scorciatoia.
+const CAPTURE_SECS: u32 = 8;
+
 struct App {
     cfg: Config, res: Rc<Res>, g: Gfx, pg: Option<Gfx>, hwnd: HWND, panel: HWND,
     sensors: Sensors, meter: fps::Meter, status: fps::Status, hist: History,
@@ -40,7 +43,7 @@ struct App {
     d: Data, win: Window, s: Data,
     rec: Option<Recorder>, last: Option<Summary>, game: Option<HMONITOR>, seen: (u32, bool),
     expanded: bool, visible: bool, shown: bool, key: String,
-    hover: Option<Act>, focus: Option<usize>, hits: Vec<Hit>, busy: Vec<Key>, capture: Option<usize>, icon: HICON, demo: Option<i32>,
+    hover: Option<Act>, focus: Option<usize>, hits: Vec<Hit>, busy: Vec<Key>, capture: Option<ui::Capture>, icon: HICON, demo: Option<i32>,
     /// Trascinamento della HUD (punto afferrato) e del cursore del pannello (indice, rettangolo).
     /// Avvio con Windows attivo; gioco in finestra: processo e secondi di fila con abbastanza fotogrammi.
     auto: bool, steady: (u32, u32), front: u32,
@@ -130,6 +133,8 @@ impl App {
         self.win.push(&self.d);
         self.s = self.win.mean(&self.d, self.cfg.secs());
         self.record(&frames);
+        // Attesa dei tasti a tempo: scaduta, tornano attive le scorciatoie di prima.
+        if let Some(c) = &mut self.capture { c.left -= 1; if c.left == 0 { self.bind() } }
         self.grab();
         self.draw_overlay(false);
         unsafe { if IsWindowVisible(self.panel).as_bool() && !IsIconic(self.panel).as_bool() { let _ = InvalidateRect(Some(self.panel), None, false); } }
@@ -200,13 +205,17 @@ impl App {
         self.busy = self.cfg.keys.iter().enumerate().filter(|(i, k)| unsafe { RegisterHotKey(Some(self.hwnd), *i as i32, HOT_KEY_MODIFIERS(k.0) | MOD_NOREPEAT, k.1).is_err() }).map(|x| *x.1).collect();
         unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
     }
-    /// Tasto premuto durante la scelta di una scorciatoia: quelli non adatti si ignorano e si continua ad aspettare.
+    /// Tasto premuto durante la scelta di una scorciatoia: quelli non adatti si ignorano, quelli già di un altro comando si segnalano.
     fn captured(&mut self, k: u32) {
-        let Some(i) = self.capture else { return };
+        let Some(i) = self.capture.map(|c| c.slot) else { return };
         if k == VK_ESCAPE.0 as u32 { return self.bind() }
         let down = |v: VIRTUAL_KEY, m| if unsafe { GetKeyState(v.0 as i32) } < 0 { m } else { 0 };
-        let key = (down(VK_MENU, ALT) | down(VK_CONTROL, CTRL) | down(VK_SHIFT, SHIFT), k);
-        if !valid_key(key) || self.cfg.keys.iter().enumerate().any(|(j, x)| j != i && *x == key) { return }
+        let Some(key) = complete_key((down(VK_MENU, ALT) | down(VK_CONTROL, CTRL) | down(VK_SHIFT, SHIFT), k)) else { return };
+        if self.cfg.keys.iter().enumerate().any(|(j, x)| j != i && *x == key) {
+            self.capture = Some(ui::Capture { slot: i, left: CAPTURE_SECS, taken: Some(key) });
+            unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
+            return
+        }
         self.cfg.keys[i] = key;
         self.save();
         self.bind();
@@ -289,12 +298,12 @@ impl App {
             Act::Key(i) => {
                 // Durante la scelta le scorciatoie attuali sono sospese, così si possono ripremere.
                 self.unbind();
-                self.capture = Some(i);
+                self.capture = Some(ui::Capture { slot: i, left: CAPTURE_SECS, taken: None });
                 unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
                 return None;
             }
             Act::Startup if self.demo.is_some() => return None,
-            Act::Pick(_) | Act::Admin | Act::Driver | Act::Startup | Act::Lang => return Some(a),
+            Act::Pick(_) | Act::Admin | Act::Driver | Act::Startup | Act::Lang | Act::Run(_) => return Some(a),
         }
         self.changed();
         None
@@ -337,6 +346,9 @@ fn do_act(a: Act) {
             if unsafe { ChooseColorW(&mut cc) }.as_bool() { app(|s| { let t = s.cfg.theme as usize; s.cfg.colors[t][i] = sw(cc.rgbResult.0).0; s.changed() }); }
         }
         Some(Act::Lang) => choose_lang(),
+        // Dal pannello il comando "pannello" può solo chiuderlo.
+        Some(Act::Run(3)) => if let Some(h) = app(|a| a.panel) { unsafe { SendMessageW(h, WM_CLOSE, None, None); } },
+        Some(Act::Run(i)) => hotkey(i),
         Some(Act::Admin) => as_admin(w!("--riavvio")),
         Some(Act::Startup) => {
             let Some((on, admin)) = app(|s| (s.auto, s.sensors.admin)) else { return };
@@ -446,8 +458,10 @@ unsafe extern "system" fn panel_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             return LRESULT(1);
         }
         WM_LBUTTONDOWN => {
-            app(|a| { a.focus = None; if a.capture.is_some() { a.bind() } });
+            // Ogni clic chiude la scelta in corso; sullo stesso pulsante la annulla e basta.
+            let was = app(|a| { a.focus = None; let c = a.capture.map(|c| c.slot); if c.is_some() { a.bind() } c }).flatten();
             match app(|a| a.hit(l)).flatten() {
+                Some((_, Act::Key(i))) if was == Some(i) => {}
                 Some((r, Act::Slide(i))) => { SetCapture(h); app(|a| { a.slide = Some((i, r)); a.slide_to(l) }); }
                 Some((_, x)) => do_act(x),
                 None => {}
@@ -505,8 +519,9 @@ fn main() -> Result<()> {
     if let Some(i) = args.iter().position(|a| a == "--foto") { return demo::shots(args.get(i + 1).map(String::as_str).unwrap_or("."), args.get(i + 2).map(String::as_str).unwrap_or("en")) }
     unsafe {
         let demo = has("--demo");
-        // Una sola copia attiva: la seconda apre il pannello della prima.
+        // Una sola copia attiva: la seconda apre il pannello della prima. La dimostrativa non salva nulla e può affiancarla.
         for i in 0.. {
+            if demo { break }
             // Errore = la copia attiva gira come amministratore e questa no: c'è comunque.
             if let Ok(m) = CreateMutexW(None, false, w!("HUD-unica-istanza")) {
                 if GetLastError() != ERROR_ALREADY_EXISTS { break }

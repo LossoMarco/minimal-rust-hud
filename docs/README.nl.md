@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | tonen of verbergen |
 | Ctrl+Alt+P | paneel openen |
 
-Klik in het paneel op een sneltoets om die te wijzigen. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
+Klik in het paneel op een sneltoets om die uit te voeren, of op het potlood ernaast om die te wijzigen. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
 
 ## Goed om te weten
 

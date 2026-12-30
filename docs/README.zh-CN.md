@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | 显示或隐藏 |
 | Ctrl+Alt+P | 打开面板 |
 
-在面板中点击快捷键即可修改。设置保存在 `%APPDATA%\HUD\hud.ini`。
+在面板中点击快捷键即可执行，点击旁边的铅笔可修改。设置保存在 `%APPDATA%\HUD\hud.ini`。
 
 ## 须知
 

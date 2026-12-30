@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | mostra o nascondi |
 | Ctrl+Alt+P | apri il pannello |
 
-Per cambiarle, clicca la scorciatoia nel pannello. Le impostazioni sono in `%APPDATA%\HUD\hud.ini`.
+Nel pannello, clicca una scorciatoia per eseguirla, o la matita accanto per cambiarla. Le impostazioni sono in `%APPDATA%\HUD\hud.ini`.
 
 ## Da sapere
 

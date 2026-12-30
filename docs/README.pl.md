@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | pokaż lub ukryj |
 | Ctrl+Alt+P | otwórz panel |
 
-Kliknij skrót w panelu, aby go zmienić. Ustawienia są w `%APPDATA%\HUD\hud.ini`.
+W panelu kliknij skrót, aby go wykonać, lub ołówek obok, aby go zmienić. Ustawienia są w `%APPDATA%\HUD\hud.ini`.
 
 ## Warto wiedzieć
 

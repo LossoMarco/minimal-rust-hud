@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | mostrar u ocultar |
 | Ctrl+Alt+P | abrir el panel |
 
-Haz clic en un atajo del panel para cambiarlo. Los ajustes están en `%APPDATA%\HUD\hud.ini`.
+En el panel, haz clic en un atajo para ejecutarlo o en el lápiz de al lado para cambiarlo. Los ajustes están en `%APPDATA%\HUD\hud.ini`.
 
 ## Conviene saber
 

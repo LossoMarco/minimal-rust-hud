@@ -33,7 +33,7 @@ Windows 10 / 11, 64 bit
 | Ctrl+Alt+H | afficher ou masquer |
 | Ctrl+Alt+P | ouvrir le panneau |
 
-Cliquez sur un raccourci dans le panneau pour le modifier. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
+Dans le panneau, cliquez sur un raccourci pour l'exécuter, ou sur le crayon à côté pour le modifier. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
 
 ## À savoir
 

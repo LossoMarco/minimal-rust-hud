@@ -100,6 +100,11 @@ pub const KEYS: [Key; 4] = [(CTRL | ALT, 0x54), (CTRL | ALT, 0x47), (CTRL | ALT,
 pub fn valid_key((m, k): Key) -> bool {
     m < 8 && (m & ALT != 0 || m == CTRL | SHIFT) && (0x20..0xFF).contains(&k) && !matches!(k, 0x5B | 0x5C | 0xA0..=0xA5) && !(m & ALT != 0 && matches!(k, 0x20 | 0x2E | 0x73))
 }
+/// Tasti premuti -> scorciatoia: se manca qualcosa a lettere, cifre e F1-F24 si aggiunge Ctrl+Alt, così basta premere la lettera.
+pub fn complete_key((m, k): Key) -> Option<Key> {
+    let plain = matches!(k, 0x30..=0x39 | 0x41..=0x5A | 0x70..=0x87);
+    [(m, k), (m | CTRL | ALT, k)].into_iter().take(if plain { 2 } else { 1 }).find(|x| valid_key(*x))
+}
 pub fn key_name((m, k): Key) -> String {
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     let key = match k {
@@ -202,6 +207,8 @@ mod tests {
         assert_eq!(KEYS.map(key_name), ["Ctrl+Alt+T", "Ctrl+Alt+G", "Ctrl+Alt+H", "Ctrl+Alt+P"]);
         assert!(KEYS.iter().all(|k| valid_key(*k)));
         // Ctrl+C, Maiusc+A, Alt+F4, solo Alt, Ctrl+Alt+Canc.
+        assert_eq!((complete_key((0, 0x4A)), complete_key((CTRL, 0x4A)), complete_key((ALT, 0x4A))), (Some((CTRL | ALT, 0x4A)), Some((CTRL | ALT, 0x4A)), Some((ALT, 0x4A))));
+        assert_eq!((complete_key((0, 0x0D)), complete_key((CTRL | ALT, 0x11)), complete_key((0, 0x20))), (None, None, None));
         for k in [(CTRL, 0x43), (SHIFT, 0x41), (ALT, 0x73), (ALT, 0x12), (CTRL | ALT, 0x2E)] { assert!(!valid_key(k)) }
         assert_eq!(Config::parse("tasti=F9,F10,F11,F12\n").keys, KEYS);
         assert_eq!(Config::parse("tasti=F1,F2,F3,F4\n").keys[0], (CTRL | SHIFT, 0x70));
