@@ -8,6 +8,8 @@ use windows::Win32::System::{Diagnostics::Etw::*, Performance::*, Threading::*};
 const DXGI: GUID = GUID::from_u128(0xca11c036_0102_4a2d_a6ad_f03cfed5d3c9);
 const D3D9: GUID = GUID::from_u128(0x783aca0a_790e_4d7f_8451_aa850511c6b9);
 const KRNL: GUID = GUID::from_u128(0x802ec45a_1e99_4b83_9920_87c98277ba9d);
+/// Traffico di rete: serve solo a sapere con quale server parla il gioco.
+const NET: GUID = GUID::from_u128(0x7dd42a49_5329_4832_8dfd_43d979153a88);
 const NAME: PCWSTR = w!("HUD-FPS");
 
 /// Fotogramma: istante e chi lo ha presentato (la swapchain DirectX, oppure `KERNEL`).
@@ -31,6 +33,11 @@ pub fn drain() -> Vec<Frame> { std::mem::take(&mut *FRAMES.lock().unwrap()) }
 unsafe extern "system" fn on_event(r: *mut EVENT_RECORD) {
     let r = &*r;
     let h = &r.EventHeader;
+    if h.ProviderId == NET {
+        // Processo, dimensione, destinazione, origine: il processo è nei dati, chi scrive l'evento può essere un altro.
+        if r.UserDataLength >= 16 { let d = (r.UserData as *const [u32; 4]).read_unaligned(); if d[0] != 0 && d[0] == TARGET.load(Relaxed) { crate::net::packet(d[2], d[3]) } }
+        return
+    }
     if h.ProcessId != TARGET.load(Relaxed) || h.ProcessId == 0 { return }
     let mut chain = KERNEL;
     if h.ProviderId != KRNL {
@@ -56,9 +63,23 @@ fn props() -> Props {
     x
 }
 
-pub fn start() -> Status {
+/// Sessione aperta, per accendere e spegnere la rete.
+static HANDLE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn enable(h: CONTROLTRACE_HANDLE, g: &GUID, key: u64, ids: [u16; 4], n: u16, on: bool) {
     #[repr(C)]
-    struct Ids { on: u8, res: u8, n: u16, ids: [u16; 2] }
+    struct Ids { on: u8, res: u8, n: u16, ids: [u16; 4] }
+    let f = Ids { on: 1, res: 0, n, ids };
+    let mut fd = EVENT_FILTER_DESCRIPTOR { Ptr: &f as *const _ as u64, Size: 4 + 2 * n as u32, Type: EVENT_FILTER_TYPE_EVENT_ID };
+    let p = ENABLE_TRACE_PARAMETERS { Version: ENABLE_TRACE_PARAMETERS_VERSION_2, EnableFilterDesc: &mut fd, FilterDescCount: 1, ..Default::default() };
+    unsafe { let _ = EnableTraceEx2(h, g, if on { EVENT_CONTROL_CODE_ENABLE_PROVIDER.0 } else { EVENT_CONTROL_CODE_DISABLE_PROVIDER.0 }, TRACE_LEVEL_INFORMATION as u8, key, 0, 0, Some(&p)); }
+}
+/// Traffico del gioco: UDP nei due versi e TCP in uscita. Quello in entrata no: durante uno scaricamento sarebbero decine di migliaia di eventi.
+pub fn network(on: bool) {
+    let h = HANDLE.load(Relaxed);
+    if h != 0 { enable(CONTROLTRACE_HANDLE { Value: h }, &NET, 0x10, [10, 42, 43, 0], 3, on) }
+}
+
+pub fn start() -> Status {
     unsafe {
         stop();
         let mut h = CONTROLTRACE_HANDLE::default();
@@ -66,12 +87,8 @@ pub fn start() -> Status {
         if e == ERROR_ACCESS_DENIED { return Status::NeedAdmin }
         if e != ERROR_SUCCESS { return Status::Error(e.0) }
         // Solo gli eventi "fotogramma presentato": filtrati da Windows alla fonte.
-        for (g, key, ids, n) in [(DXGI, 0u64, [42u16, 55], 2u16), (D3D9, 0, [1, 0], 1), (KRNL, 0x8000000, [184, 0], 1)] {
-            let f = Ids { on: 1, res: 0, n, ids };
-            let mut fd = EVENT_FILTER_DESCRIPTOR { Ptr: &f as *const _ as u64, Size: 4 + 2 * n as u32, Type: EVENT_FILTER_TYPE_EVENT_ID };
-            let p = ENABLE_TRACE_PARAMETERS { Version: ENABLE_TRACE_PARAMETERS_VERSION_2, EnableFilterDesc: &mut fd, FilterDescCount: 1, ..Default::default() };
-            let _ = EnableTraceEx2(h, &g, EVENT_CONTROL_CODE_ENABLE_PROVIDER.0, TRACE_LEVEL_INFORMATION as u8, key, 0, 0, Some(&p));
-        }
+        for (g, key, ids, n) in [(DXGI, 0u64, [42u16, 55, 0, 0], 2u16), (D3D9, 0, [1, 0, 0, 0], 1), (KRNL, 0x8000000, [184, 0, 0, 0], 1)] { enable(h, &g, key, ids, n, true) }
+        HANDLE.store(h.Value, Relaxed);
         std::thread::Builder::new().name("fps".into()).stack_size(256 * 1024).spawn(|| {
             // Il programma ha priorità bassa: con la CPU piena questo thread resterebbe indietro e si perderebbero eventi.
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);

@@ -14,12 +14,18 @@ pub struct Data {
     pub vram: Option<f32>, pub vram_tot: Option<f32>,
     pub cpu_name: String, pub cpu_u: Option<f32>, pub cpu_t: Option<f32>, pub cpu_w: Option<f32>, pub cpu_ghz: Option<f32>,
     pub ram: Option<f32>, pub ram_tot: Option<f32>,
+    /// Ping in ms e percentuale di pacchetti persi, solo se il gioco è online.
+    pub ping: Option<f32>, pub loss: Option<f32>,
     /// Minimo e massimo nel tempo della media, nell'ordine di `config::METRICS`.
     pub mm: [Option<(f32, f32)>; 8],
     /// Ora locale.
     pub time: SYSTEMTIME,
     /// Ora mostrata prima e quanto manca alla fine del ribaltamento delle palette: 1 appena iniziato, 0 ferme.
     pub old: SYSTEMTIME, pub flip: f32,
+    /// Timer: cifre al posto dell'ora (nuove e precedenti). `ring` mentre scade: colori invertiti.
+    pub digits: Option<[[u8; 6]; 2]>, pub ring: bool,
+    /// Avviso da mostrare adesso, nell'ordine di `config::ALERTS`.
+    pub alert: Option<usize>,
 }
 impl Data {
     pub fn watt(&self) -> Option<f32> {

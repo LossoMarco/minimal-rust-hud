@@ -25,6 +25,8 @@ pub struct Res {
     tnum: IDWriteTypography,
     round: ID2D1StrokeStyle,
     formats: RefCell<HashMap<(Font, u32, &'static str), IDWriteTextFormat>>,
+    /// Righe già impaginate: le cifre delle palette sono poche e tornano sempre.
+    layouts: RefCell<HashMap<(String, Font, u32, &'static str), (IDWriteTextLayout, f32, f32)>>,
 }
 
 impl Res {
@@ -46,7 +48,7 @@ impl Res {
                 startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, dashCap: D2D1_CAP_STYLE_ROUND,
                 lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 10.0, dashStyle: D2D1_DASH_STYLE_SOLID, dashOffset: 0.0,
             }, None)?;
-            Ok(Rc::new(Res { d2, dw, coll, tnum, round, formats: Default::default() }))
+            Ok(Rc::new(Res { d2, dw, coll, tnum, round, formats: Default::default(), layouts: Default::default() }))
         }
     }
 
@@ -91,8 +93,10 @@ pub struct Gfx {
     /// Alone dietro al testo (colore, forza): tiene leggibili i numeri quando lo sfondo è trasparente.
     pub halo: Cell<(u32, f32)>,
     scale: f32,
-    /// Riquadro dell'orologio nell'ultimo disegno: durante l'animazione si ridisegna solo quello.
-    pub clock: Cell<[f32; 4]>,
+    /// Riquadro che contiene tutte le palette in movimento nell'ultimo disegno: sinistra, alto, destra, basso.
+    moving: Cell<Option<[f32; 4]>>,
+    /// Durante l'animazione si salta tutto tranne le palette che cadono.
+    mute: Cell<bool>,
 }
 
 fn col(c: u32, a: f32) -> D2D1_COLOR_F {
@@ -111,7 +115,7 @@ impl Gfx {
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = rt.CreateSolidColorBrush(&col(0, 1.0), None)?;
             let dc = CreateCompatibleDC(None);
-            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)), scale: 1.0, clock: Cell::new([0.0; 4]) })
+            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)), scale: 1.0, moving: Cell::new(None), mute: Cell::new(false) })
         }
     }
 
@@ -128,7 +132,7 @@ impl Gfx {
                 (self.bmp, self.bits, self.w, self.h) = (b, bits as _, w, h);
             }
             self.scale = scale;
-            self.clock.set([0.0; 4]);
+            self.moving.set(None);
             self.start()?;
             self.rt.Clear(Some(&col(0, 0.0)));
         }
@@ -142,18 +146,34 @@ impl Gfx {
         }
         Ok(())
     }
-    /// Rifà il solo riquadro dell'orologio sopra il disegno precedente: `draw` disegna tutto, il resto viene scartato.
-    /// Restituisce il riquadro cambiato, in pixel; `None` se l'orologio non c'è.
-    pub fn redo_clock(&self, draw: impl FnOnce()) -> Option<[i32; 4]> {
-        let [x, y, w, h] = self.clock.get();
-        if w == 0.0 || self.bits.is_null() { return None }
+    /// Rifà le sole palette in movimento sopra il disegno precedente: `draw` disegna tutto, il resto viene saltato.
+    /// Restituisce il riquadro cambiato, in pixel; `None` se non si muove niente.
+    pub fn redo(&self, draw: impl FnOnce()) -> Option<[i32; 4]> {
+        let [x0, y0, x1, y1] = self.moving.get()?;
+        if self.bits.is_null() { return None }
         self.start().ok()?;
-        self.clip([x, y, w, h], || { unsafe { self.rt.Clear(Some(&col(0, 0.0))) } draw() });
+        self.mute.set(true);
+        draw();
+        self.mute.set(false);
         self.end().ok()?;
         let s = self.scale;
-        let (l, t) = (((x * s).floor() as i32).max(0), ((y * s).floor() as i32).max(0));
-        Some([l, t, (((x + w) * s).ceil() as i32).min(self.w) - l, (((y + h) * s).ceil() as i32).min(self.h) - t])
+        let (l, t) = (((x0 * s).floor() as i32 - 1).max(0), ((y0 * s).floor() as i32 - 1).max(0));
+        Some([l, t, ((x1 * s).ceil() as i32 + 1).min(self.w) - l, ((y1 * s).ceil() as i32 + 1).min(self.h) - t])
     }
+    /// Una paletta che cambia: `under` è lo sfondo dietro (colore, opacità), da rifare prima di ogni fotogramma dell'animazione.
+    pub fn live(&self, r: [f32; 4], under: (u32, f32), draw: impl FnOnce()) {
+        let m = self.moving.get().unwrap_or([f32::MAX, f32::MAX, 0.0, 0.0]);
+        self.moving.set(Some([m[0].min(r[0]), m[1].min(r[1]), m[2].max(r[0] + r[2]), m[3].max(r[1] + r[3])]));
+        if !self.mute.get() { return draw() }
+        self.mute.set(false);
+        self.clip(r, || { unsafe { self.rt.Clear(Some(&col(0, 0.0))) } self.rect_a(r[0], r[1], r[2], r[3], under.0, under.1); draw() });
+        self.mute.set(true);
+    }
+    /// Vero mentre si rifanno solo le palette in movimento: ciò che sta fermo si può non preparare nemmeno.
+    pub fn redoing(&self) -> bool { self.mute.get() }
+    /// Nell'ultimo disegno c'è qualche paletta che cambia; `still` le considera ferme.
+    pub fn moves(&self) -> bool { self.moving.get().is_some() }
+    pub fn still(&self) { self.moving.set(None) }
     pub fn end(&self) -> Result<()> { unsafe { self.rt.EndDraw(None, None)?; let _ = GdiFlush(); } Ok(()) }
     pub fn pixels(&self) -> &[u8] {
         if self.bits.is_null() { return &[] }
@@ -165,6 +185,7 @@ impl Gfx {
     /// Rettangolo a bordi netti: tessere vicine combaciano anche con lo zoom di Windows al 125%.
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: u32) { self.rect_a(x, y, w, h, c, 1.0) }
     pub fn rect_a(&self, x: f32, y: f32, w: f32, h: f32, c: u32, a: f32) {
+        if self.mute.get() { return }
         unsafe {
             self.rt.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
             self.rt.FillRectangle(&rc(x, y, w, h), self.b(c, a));
@@ -172,6 +193,7 @@ impl Gfx {
         }
     }
     pub fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32, a: f32) {
+        if self.mute.get() { return }
         let r = r.min(w / 2.0).min(h / 2.0);
         unsafe { self.rt.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: rc(x, y, w, h), radiusX: r, radiusY: r }, self.b(c, a)) }
     }
@@ -190,14 +212,20 @@ impl Gfx {
         unsafe { self.rt.SetTransform(&m(1.0)); }
     }
     pub fn outline(&self, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32, a: f32, sw: f32) {
+        if self.mute.get() { return }
         let r = r.min(w / 2.0).min(h / 2.0);
         unsafe { self.rt.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: rc(x, y, w, h), radiusX: r, radiusY: r }, self.b(c, a), sw, None) }
     }
-    pub fn hline(&self, x: f32, y: f32, w: f32, c: u32, a: f32) { unsafe { self.rt.FillRectangle(&rc(x, y, w, 1.0), self.b(c, a)) } }
+    pub fn hline(&self, x: f32, y: f32, w: f32, c: u32, a: f32) { if !self.mute.get() { unsafe { self.rt.FillRectangle(&rc(x, y, w, 1.0), self.b(c, a)) } } }
+    /// Trattini con le estremità tonde: tacche del disco e punti del Morse.
+    pub fn dash(&self, a: (f32, f32), b: (f32, f32), c: u32, alpha: f32, sw: f32) {
+        if self.mute.get() { return }
+        unsafe { self.rt.DrawLine(Vector2 { x: a.0, y: a.1 }, Vector2 { x: b.0, y: b.1 }, self.b(c, alpha), sw, &self.res.round) }
+    }
 
     /// Linea con eventuale area piena fino a `base`.
     pub fn curve(&self, pts: &[Vector2], base: f32, line: (u32, f32), fill: Option<(u32, f32)>) {
-        if pts.len() < 2 { return }
+        if pts.len() < 2 || self.mute.get() { return }
         let make = |close: bool| -> Result<ID2D1PathGeometry> {
             unsafe {
                 let g = self.res.d2.CreatePathGeometry()?;
@@ -217,6 +245,7 @@ impl Gfx {
     }
 
     pub fn ring(&self, cx: f32, cy: f32, r: f32, sw: f32, frac: f32, c: u32, track: u32) {
+        if self.mute.get() { return }
         let o = Vector2 { x: cx, y: cy };
         unsafe {
             self.rt.DrawEllipse(&D2D1_ELLIPSE { point: o, radiusX: r, radiusY: r }, self.b(track, 0.2), sw, None);
@@ -241,6 +270,16 @@ impl Gfx {
     }
 
     fn layout(&self, s: &str, f: Font, size: f32) -> Result<(IDWriteTextLayout, f32, f32)> {
+        let key = (s.to_string(), f, (size * 10.0) as u32, crate::lang::code());
+        if let Some(x) = self.res.layouts.borrow().get(&key) { return Ok(x.clone()) }
+        let x = self.lay(s, f, (size * 10.0).floor() / 10.0)?;
+        let mut all = self.res.layouts.borrow_mut();
+        // I testi che cambiano di continuo si accumulano: ogni tanto si riparte da zero.
+        if all.len() > 700 { all.clear() }
+        all.insert(key, x.clone());
+        Ok(x)
+    }
+    fn lay(&self, s: &str, f: Font, size: f32) -> Result<(IDWriteTextLayout, f32, f32)> {
         let u: Vec<u16> = s.encode_utf16().collect();
         let all = DWRITE_TEXT_RANGE { startPosition: 0, length: u.len() as u32 };
         let sp = match f { Font::Wide => -0.04, Font::FBold if size > 20.0 => -0.03, _ => 0.0 } * size;
@@ -257,10 +296,25 @@ impl Gfx {
             Ok((l, m.widthIncludingTrailingWhitespace - sp, lm[0].baseline))
         }
     }
+    /// Un segno centrato in `cx`; se è più largo di `max` (M, W, %) si stringe in orizzontale, come sulle palette vere.
+    pub fn glyph(&self, ch: char, cx: f32, y: f32, f: Font, size: f32, max: f32, c: u32) {
+        let mut b = [0; 4];
+        let s = ch.encode_utf8(&mut b);
+        let k = max / self.width(s, f, size).max(1.0);
+        if k >= 1.0 { self.text(s, cx, y, f, size, c, 1.0, Al::C); return }
+        let mut m = Matrix3x2::default();
+        unsafe {
+            self.rt.GetTransform(&mut m);
+            self.rt.SetTransform(&Matrix3x2 { m11: m.m11 * k, m31: m.m31 + m.m11 * cx * (1.0 - k), ..m });
+            self.text(s, cx, y, f, size, c, 1.0, Al::C);
+            self.rt.SetTransform(&m);
+        }
+    }
     pub fn width(&self, s: &str, f: Font, size: f32) -> f32 { self.layout(s, f, size).map(|x| x.1).unwrap_or(0.0) }
     /// Scrive una riga con la linea di base a `y`; restituisce la larghezza.
     pub fn text(&self, s: &str, x: f32, y: f32, f: Font, size: f32, c: u32, a: f32, al: Al) -> f32 {
         let Ok((l, w, base)) = self.layout(s, f, size) else { return 0.0 };
+        if self.mute.get() { return w }
         let x = match al { Al::L => x, Al::C => x - w / 2.0, Al::R => x - w };
         let put = |dx: f32, dy: f32, c, a| unsafe { self.rt.DrawTextLayout(Vector2 { x: x + dx, y: y - base + dy }, &l, self.b(c, a), D2D1_DRAW_TEXT_OPTIONS_NONE) };
         let (hc, ha) = self.halo.get();
