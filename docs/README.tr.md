@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · **Türkçe** · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Windows oyunları için hafif bir performans katmanı. 1,4 MB'lık tek dosya, kurulum yok.
+Windows oyunları için hafif bir performans katmanı. 1,5 MB'lık tek dosya, kurulum yok.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@ Windows oyunları için hafif bir performans katmanı. 1,4 MB'lık tek dosya, ku
 
 ![Solari](images/overlay-solari.png)
 
+## Ekran koruyucu
+
+![Ekran koruyucu](images/screensaver.png)
+
 <details>
 <summary>Diğer ekran görüntüleri</summary>
 
@@ -33,6 +37,8 @@ Windows oyunları için hafif bir performans katmanı. 1,4 MB'lık tek dosya, ku
 
 ![Solari](images/solari.png)
 
+![Ekran koruyucu](images/panel-screensaver.png)
+
 ![Oyun bitince kart](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ Windows oyunları için hafif bir performans katmanı. 1,4 MB'lık tek dosya, ku
 - **Saat**: yapraklı, sayaç, alarm ve kapatabileceğin bir tik tak sesiyle
 - **Uyarılar**: sıcaklık, dolu bellek, takılmalar, kayıp paketler. Sen açana kadar kapalıdır
 - **Senin görünümün**: hazır renkler, oyundan alınan renkler, her oyun için ayrı görünüm
+- **Ekran koruyucu**: her tema için iki olmak üzere altı stil, büyük bir saat ve senin değerlerin. Windows ekranı kapatmadan hemen önce başlar, oyun veya video sırasında asla başlamaz. **Diğer** sekmesinden ayarlanır
+- **Güncellemeler**: yeni sürüm çıkınca HUD isteyip istemediğini sorar. Yalnızca evet dersen yükler
 - **Enjeksiyon yok**: tıklamaları geçiren ayrı bir penceredir
 
 ## Hızlı kılavuz
@@ -76,6 +84,8 @@ Ryzen 7 7800X3D ve RTX 5070 üzerinde, gerçek uygulama ve 120–144 fps'lik ben
 
 HUD'u CPU çizer ve saniyede bir yeniler, bu yüzden ekran kartını oyunun elinden almaz. FPS kaybı ortalamadır ve testin hata payı içindedir. Grafikler açıkken en yavaş kareler (%1 düşük) en fazla %6 düştü.
 
+Ekran koruyucu açıkken CPU, stile göre %0,2 ile %2,1 arasındadır; RAM yaklaşık 60 MB'dır.
+
 ## Bilinmesi gerekenler
 
 - GPU gücü yalnızca NVIDIA ile görünür. AMD ve Intel'de yalnızca CPU gücü gösterilir.
@@ -91,7 +101,9 @@ HUD'u CPU çizer ve saniyede bir yeniler, bu yüzden ekran kartını oyunun elin
 
 ## Gizlilik
 
-Hesap yok, telemetri yok, güncelleme denetimi yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimiçi bir oyun sırasında HUD, gecikmeyi ölçmek için oyunun sunucusuna veya yanıt veren en yakın noktaya saniyede bir boş ping gönderir. Durdurmak için **Ping** değerini ve **Paket kaybı** uyarısını kapat. Sürücü düğmesi PawnIO indirmesini yalnızca sen bastığında başlatır.
+Hesap yok, telemetri yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimiçi bir oyun sırasında HUD, gecikmeyi ölçmek için oyunun sunucusuna veya yanıt veren en yakın noktaya saniyede bir boş ping gönderir. Durdurmak için **Ping** değerini ve **Paket kaybı** uyarısını kapat. Sürücü düğmesi PawnIO indirmesini yalnızca sen bastığında başlatır.
+
+HUD günde bir kez GitHub'a yeni sürüm olup olmadığını sorar; senin veya bilgisayarın hakkında hiçbir şey göndermez. Durdurmak için **Diğer** sekmesinde **Güncellemeleri ara** seçeneğini kapat. winget ile yüklenen kopyalar denetlemez: onları winget günceller.
 
 Kod imzalama: [Code signing policy](../README.md#code-signing-policy) (İngilizce).
 

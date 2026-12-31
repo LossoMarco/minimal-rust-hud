@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Português** · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,4 MB, nada para instalar.
+Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,5 MB, nada para instalar.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@ Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,4 M
 
 ![Solari](images/overlay-solari.png)
 
+## Proteção de ecrã
+
+![Proteção de ecrã](images/screensaver.png)
+
 <details>
 <summary>Mais imagens</summary>
 
@@ -33,6 +37,8 @@ Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,4 M
 
 ![Solari](images/solari.png)
 
+![Proteção de ecrã](images/panel-screensaver.png)
+
 ![Cartão no fim do jogo](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,4 M
 - **Relógio**: de palhetas, com timer, alarme e um tiquetaque que pode desligar
 - **Alertas**: calor, memória cheia, soluços, pacotes perdidos. Ficam desligados até os ativar
 - **O seu aspeto**: combinações prontas, cores tiradas do jogo, um aspeto diferente para cada jogo
+- **Proteção de ecrã**: seis estilos, dois por tema, com um relógio grande e os seus valores. Começa pouco antes de o Windows desligar o ecrã, nunca durante um jogo ou um vídeo. Ajusta-se em **Mais**
+- **Atualizações**: quando sai uma versão nova, o HUD pergunta se a quer. Só a instala se disser que sim
 - **Sem injeção**: é uma janela separada que deixa passar os cliques
 
 ## Guia rápido
@@ -76,6 +84,8 @@ Medido num Ryzen 7 7800X3D com uma RTX 5070, com a aplicação real e um jogo si
 
 O HUD é desenhado pela CPU e atualiza uma vez por segundo, por isso não tira a placa gráfica ao jogo. Os FPS perdidos são uma média, dentro da margem de erro do teste. Com os gráficos abertos, os quadros mais lentos (1% baixo) desceram até 6%.
 
+Com a proteção de ecrã aberta, a CPU vai de 0,2% a 2,1% conforme o estilo, e a RAM é de cerca de 60 MB.
+
 ## Convém saber
 
 - O consumo da GPU só está disponível com NVIDIA. Com AMD e Intel é mostrado apenas o da CPU.
@@ -91,7 +101,9 @@ O HUD é desenhado pela CPU e atualiza uma vez por segundo, por isso não tira a
 
 ## Privacidade
 
-Sem conta, sem telemetria, sem procura de atualizações: as definições e as sessões ficam no seu PC. Durante um jogo online, o HUD envia um ping vazio por segundo ao servidor do jogo, ou ao ponto mais próximo que responda, para medir o atraso. Para o parar, desligue **Ping** e o aviso **Pacotes perdidos**. O botão do driver inicia a transferência do PawnIO, apenas quando o prime.
+Sem conta, sem telemetria: as definições e as sessões ficam no seu PC. Durante um jogo online, o HUD envia um ping vazio por segundo ao servidor do jogo, ou ao ponto mais próximo que responda, para medir o atraso. Para o parar, desligue **Ping** e o aviso **Pacotes perdidos**. O botão do driver inicia a transferência do PawnIO, apenas quando o prime.
+
+Uma vez por dia, o HUD pergunta ao GitHub se há uma versão nova, sem enviar nada sobre si ou o seu PC. Para o parar, desligue **Procurar atualizações** em **Mais**. As cópias instaladas com o winget não verificam: é o winget que as atualiza.
 
 Assinatura do código: [Code signing policy](../README.md#code-signing-policy) (em inglês).
 

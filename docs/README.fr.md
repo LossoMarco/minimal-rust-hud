@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,4 Mo, rien à installer.
+Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,5 Mo, rien à installer.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@ Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,4 
 
 ![Solari](images/overlay-solari.png)
 
+## Économiseur d'écran
+
+![Économiseur d'écran](images/screensaver.png)
+
 <details>
 <summary>Plus de captures</summary>
 
@@ -33,6 +37,8 @@ Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,4 
 
 ![Solari](images/solari.png)
 
+![Économiseur d'écran](images/panel-screensaver.png)
+
 ![Carte en fin de partie](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,4 
 - **Horloge** : à palettes, avec minuteur, alarme et un tic-tac que vous pouvez couper
 - **Alertes** : chaleur, mémoire pleine, saccades, paquets perdus. Elles restent désactivées tant que vous ne les activez pas
 - **Votre style** : palettes prêtes, couleurs tirées du jeu, un aspect différent pour chaque jeu
+- **Économiseur d'écran** : six styles, deux par thème, avec une grande horloge et vos valeurs. Il démarre juste avant que Windows éteigne l'écran, jamais pendant un jeu ou une vidéo. Il se règle dans **Plus**
+- **Mises à jour** : quand une nouvelle version sort, le HUD vous demande si vous la voulez. Il ne l'installe que si vous acceptez
 - **Aucune injection** : c'est une fenêtre séparée qui laisse passer les clics
 
 ## Guide rapide
@@ -76,6 +84,8 @@ Mesures sur Ryzen 7 7800X3D et RTX 5070, avec la vraie application et un jeu sim
 
 Le HUD est dessiné par le CPU et s'actualise une fois par seconde : il ne prend pas la carte graphique au jeu. Les FPS perdus sont une moyenne, dans la marge d'erreur du test. Avec les courbes ouvertes, les images les plus lentes (1 % bas) ont baissé de 6 % au maximum.
 
+Avec l'économiseur d'écran ouvert, le CPU va de 0,2 % à 2,1 % selon le style, et la RAM est d'environ 60 Mo.
+
 ## À savoir
 
 - La consommation du GPU n'est disponible qu'avec NVIDIA. Avec AMD et Intel, c'est celle du CPU seul.
@@ -91,7 +101,9 @@ Le HUD est dessiné par le CPU et s'actualise une fois par seconde : il ne prend
 
 ## Confidentialité
 
-Aucun compte, aucune télémétrie, aucune recherche de mises à jour : réglages et sessions restent sur votre PC. Pendant un jeu en ligne, le HUD envoie un ping vide par seconde au serveur du jeu, ou au point le plus proche qui répond, pour mesurer le délai. Pour l'arrêter, désactivez **Ping** et l'alerte **Paquets perdus**. Le bouton du pilote lance le téléchargement de PawnIO, uniquement quand vous le pressez.
+Aucun compte, aucune télémétrie : réglages et sessions restent sur votre PC. Pendant un jeu en ligne, le HUD envoie un ping vide par seconde au serveur du jeu, ou au point le plus proche qui répond, pour mesurer le délai. Pour l'arrêter, désactivez **Ping** et l'alerte **Paquets perdus**. Le bouton du pilote lance le téléchargement de PawnIO, uniquement quand vous le pressez.
+
+Une fois par jour, le HUD demande à GitHub s'il existe une nouvelle version, sans rien envoyer sur vous ou votre PC. Pour l'arrêter, désactivez **Chercher les mises à jour** dans **Plus**. Les copies installées avec winget ne vérifient pas : winget les met à jour.
 
 Signature du code : [Code signing policy](../README.md#code-signing-policy) (en anglais).
 

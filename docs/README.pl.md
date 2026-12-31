@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · **Polski** · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Lekka nakładka wydajności do gier w Windows. Jeden plik 1,4 MB, bez instalacji.
+Lekka nakładka wydajności do gier w Windows. Jeden plik 1,5 MB, bez instalacji.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@ Lekka nakładka wydajności do gier w Windows. Jeden plik 1,4 MB, bez instalacji
 
 ![Solari](images/overlay-solari.png)
 
+## Wygaszacz ekranu
+
+![Wygaszacz ekranu](images/screensaver.png)
+
 <details>
 <summary>Więcej zrzutów ekranu</summary>
 
@@ -33,6 +37,8 @@ Lekka nakładka wydajności do gier w Windows. Jeden plik 1,4 MB, bez instalacji
 
 ![Solari](images/solari.png)
 
+![Wygaszacz ekranu](images/panel-screensaver.png)
+
 ![Kartka po zakończeniu gry](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ Lekka nakładka wydajności do gier w Windows. Jeden plik 1,4 MB, bez instalacji
 - **Zegar**: klapkowy, z minutnikiem, budzikiem i tykaniem, które można wyłączyć
 - **Alerty**: wysoka temperatura, pełna pamięć, przycięcia, utracone pakiety. Są wyłączone, dopóki ich nie włączysz
 - **Twój wygląd**: gotowe palety, kolory z gry, inny wygląd dla każdej gry
+- **Wygaszacz ekranu**: sześć stylów, po dwa na motyw, z dużym zegarem i twoimi wartościami. Włącza się tuż przed wyłączeniem ekranu przez Windows, nigdy podczas gry ani filmu. Ustawisz go w zakładce **Więcej**
+- **Aktualizacje**: gdy wyjdzie nowa wersja, HUD zapyta, czy ją chcesz. Zainstaluje ją tylko za twoją zgodą
 - **Bez wstrzykiwania**: to osobne okno, które przepuszcza kliknięcia
 
 ## Szybki start
@@ -76,6 +84,8 @@ Pomiar na Ryzen 7 7800X3D i RTX 5070, z prawdziwą aplikacją i symulowaną grą
 
 HUD jest rysowany przez CPU i odświeżany raz na sekundę, więc nie odbiera grze karty graficznej. Strata FPS to średnia, mieści się w granicach błędu pomiaru. Przy otwartych wykresach najwolniejsze klatki (1% low) spadły o maksymalnie 6%.
 
+Przy otwartym wygaszaczu CPU to od 0,2% do 2,1% zależnie od stylu, a RAM około 60 MB.
+
 ## Warto wiedzieć
 
 - Pobór mocy GPU jest dostępny tylko dla kart NVIDIA. Dla AMD i Intel widać tylko pobór CPU.
@@ -91,7 +101,9 @@ HUD jest rysowany przez CPU i odświeżany raz na sekundę, więc nie odbiera gr
 
 ## Prywatność
 
-Bez konta, bez telemetrii, bez sprawdzania aktualizacji: ustawienia i sesje zostają na twoim komputerze. Podczas gry online HUD wysyła jeden pusty ping na sekundę do serwera gry lub do najbliższego punktu, który odpowiada, aby zmierzyć opóźnienie. Aby to zatrzymać, wyłącz **Ping** i alert **Utrata pakietów**. Przycisk sterownika rozpoczyna pobieranie PawnIO, tylko gdy go naciśniesz.
+Bez konta, bez telemetrii: ustawienia i sesje zostają na twoim komputerze. Podczas gry online HUD wysyła jeden pusty ping na sekundę do serwera gry lub do najbliższego punktu, który odpowiada, aby zmierzyć opóźnienie. Aby to zatrzymać, wyłącz **Ping** i alert **Utrata pakietów**. Przycisk sterownika rozpoczyna pobieranie PawnIO, tylko gdy go naciśniesz.
+
+Raz dziennie HUD pyta GitHub, czy jest nowa wersja, nie wysyłając niczego o tobie ani o twoim komputerze. Aby to zatrzymać, wyłącz **Szukaj aktualizacji** w zakładce **Więcej**. Kopie zainstalowane przez winget nie sprawdzają: aktualizuje je winget.
 
 Podpis kodu: [Code signing policy](../README.md#code-signing-policy) (po angielsku).
 

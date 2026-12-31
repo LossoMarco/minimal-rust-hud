@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **简体中文**
 
-适用于 Windows 游戏的轻量性能悬浮窗。只有一个 1.4 MB 的文件，无需安装。
+适用于 Windows 游戏的轻量性能悬浮窗。只有一个 1.5 MB 的文件，无需安装。
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@
 
 ![Solari](images/overlay-solari.png)
 
+## 屏幕保护
+
+![屏幕保护](images/screensaver.png)
+
 <details>
 <summary>更多截图</summary>
 
@@ -33,6 +37,8 @@
 
 ![Solari](images/solari.png)
 
+![屏幕保护](images/panel-screensaver.png)
+
 ![游戏结束时显示卡片](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@
 - **时钟**：翻牌式，带计时器、闹钟和可关闭的滴答声
 - **提醒**：过热、内存已满、卡顿、丢包。默认关闭，由你开启
 - **你的外观**：现成配色、取自游戏的颜色、每个游戏单独的外观
+- **屏幕保护**：六种样式，每个主题两种，带大时钟和你选的数值。在 Windows 关闭屏幕前启动，游戏或播放视频时不会启动。可在 **更多** 中设置
+- **更新**：有新版本时，HUD 会询问你是否需要。只有你同意才会安装
 - **无注入**：它是一个独立窗口，点击会穿透过去
 
 ## 快速指南
@@ -76,6 +84,8 @@
 
 HUD 由 CPU 绘制，每秒更新一次，因此显卡可以留给游戏。FPS 损失为平均值，在测试误差范围内。打开图表时，最慢的帧（1% low）最多下降 6%。
 
+屏幕保护打开时，CPU 占用因样式而异，为 0.2% 到 2.1%，内存约 60 MB。
+
 ## 须知
 
 - GPU 功耗仅支持 NVIDIA。使用 AMD 和 Intel 显卡时只显示 CPU 功耗。
@@ -91,7 +101,9 @@ HUD 由 CPU 绘制，每秒更新一次，因此显卡可以留给游戏。FPS �
 
 ## 隐私
 
-无需账号，没有遥测，也不检查更新：设置和游戏记录只保存在你的电脑上。在线游戏期间，HUD 每秒向游戏服务器（或最近的有响应的节点）发送一个空的 ping 来测量延迟。如需停止，请关闭 **Ping** 和 **丢包** 提醒。驱动按钮只有在你点击时才会开始下载 PawnIO。
+无需账号，没有遥测：设置和游戏记录只保存在你的电脑上。在线游戏期间，HUD 每秒向游戏服务器（或最近的有响应的节点）发送一个空的 ping 来测量延迟。如需停止，请关闭 **Ping** 和 **丢包** 提醒。驱动按钮只有在你点击时才会开始下载 PawnIO。
+
+HUD 每天向 GitHub 询问一次是否有新版本，不会发送任何关于你或电脑的信息。如需停止，请在 **更多** 中关闭 **检查更新**。通过 winget 安装的版本不会检查，由 winget 更新。
 
 代码签名：[Code signing policy](../README.md#code-signing-policy)（英文）
 

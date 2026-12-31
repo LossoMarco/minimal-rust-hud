@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · **Nederlands** · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,4 MB, niets te installeren.
+Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,5 MB, niets te installeren.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -20,6 +20,10 @@ Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,4 MB, niets 
 
 ![Solari](images/overlay-solari.png)
 
+## Schermbeveiliging
+
+![Schermbeveiliging](images/screensaver.png)
+
 <details>
 <summary>Meer schermafbeeldingen</summary>
 
@@ -33,6 +37,8 @@ Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,4 MB, niets 
 
 ![Solari](images/solari.png)
 
+![Schermbeveiliging](images/panel-screensaver.png)
+
 ![Kaart na het spelen](images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,4 MB, niets 
 - **Klok**: met klapcijfers, timer, wekker en getik dat je kunt uitzetten
 - **Meldingen**: hitte, vol geheugen, haperingen, verloren pakketten. Ze staan uit tot je ze aanzet
 - **Jouw uiterlijk**: kant-en-klare kleuren, kleuren uit het spel, een ander uiterlijk per spel
+- **Schermbeveiliging**: zes stijlen, twee per thema, met een grote klok en jouw waarden. Hij start vlak voordat Windows het scherm uitzet, nooit tijdens een spel of video. Je stelt hem in onder **Meer**
+- **Updates**: als er een nieuwe versie is, vraagt de HUD of je die wilt. Hij installeert alleen als je ja zegt
 - **Geen injectie**: het is een apart venster dat klikken doorlaat
 
 ## Snelle gids
@@ -76,6 +84,8 @@ Gemeten op een Ryzen 7 7800X3D met een RTX 5070, met de echte app en een gesimul
 
 De HUD wordt door de CPU getekend en één keer per seconde bijgewerkt, dus het spel houdt de videokaart voor zich. Het FPS-verlies is een gemiddelde en valt binnen de foutmarge van de test. Met de grafieken open daalden de traagste beelden (1% laag) met hoogstens 6%.
 
+Met de schermbeveiliging open gebruikt de CPU 0,2% tot 2,1%, afhankelijk van de stijl, en is het RAM-gebruik ongeveer 60 MB.
+
 ## Goed om te weten
 
 - GPU-verbruik is alleen beschikbaar met NVIDIA. Met AMD en Intel zie je alleen het CPU-verbruik.
@@ -91,7 +101,9 @@ De HUD wordt door de CPU getekend en één keer per seconde bijgewerkt, dus het 
 
 ## Privacy
 
-Geen account, geen telemetrie, geen controle op updates: instellingen en sessies blijven op je pc. Tijdens een online spel stuurt de HUD één lege ping per seconde naar de spelserver, of naar het dichtstbijzijnde punt dat antwoordt, om de vertraging te meten. Zet **Ping** en de melding **Pakketverlies** uit om dit te stoppen. De knop voor het stuurprogramma start de download van PawnIO, alleen als je erop drukt.
+Geen account, geen telemetrie: instellingen en sessies blijven op je pc. Tijdens een online spel stuurt de HUD één lege ping per seconde naar de spelserver, of naar het dichtstbijzijnde punt dat antwoordt, om de vertraging te meten. Zet **Ping** en de melding **Pakketverlies** uit om dit te stoppen. De knop voor het stuurprogramma start de download van PawnIO, alleen als je erop drukt.
+
+Eén keer per dag vraagt de HUD aan GitHub of er een nieuwe versie is, zonder iets over jou of je pc te sturen. Zet **Zoeken naar updates** onder **Meer** uit om dit te stoppen. Kopieën die met winget zijn geïnstalleerd controleren niet: winget werkt ze bij.
 
 Codeondertekening: [Code signing policy](../README.md#code-signing-policy) (in het Engels).
 

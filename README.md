@@ -2,7 +2,7 @@
 
 **English** · [Italiano](docs/README.it.md) · [Français](docs/README.fr.md) · [Deutsch](docs/README.de.md) · [Español](docs/README.es.md) · [Português](docs/README.pt.md) · [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md) · [Türkçe](docs/README.tr.md) · [Русский](docs/README.ru.md) · [日本語](docs/README.ja.md) · [简体中文](docs/README.zh-CN.md)
 
-A lightweight performance overlay for Windows games. One 1.4 MB file, nothing to install.
+A lightweight performance overlay for Windows games. One 1.5 MB file, nothing to install.
 
 ![Minimal Rust HUD](docs/images/overlay.gif)
 
@@ -20,6 +20,10 @@ A lightweight performance overlay for Windows games. One 1.4 MB file, nothing to
 
 ![Solari](docs/images/overlay-solari.png)
 
+## Screensaver
+
+![Screensaver](docs/images/screensaver.png)
+
 <details>
 <summary>More screenshots</summary>
 
@@ -33,6 +37,8 @@ A lightweight performance overlay for Windows games. One 1.4 MB file, nothing to
 
 ![Solari](docs/images/solari.png)
 
+![Screensaver](docs/images/panel-screensaver.png)
+
 ![Card when a game ends](docs/images/card.png)
 
 </details>
@@ -44,6 +50,8 @@ A lightweight performance overlay for Windows games. One 1.4 MB file, nothing to
 - **Clock**: split-flap, with timer, alarm and a ticking sound you can switch off
 - **Alerts**: heat, full memory, stutters, lost packets. They stay off until you turn them on
 - **Your look**: ready-made palettes, colors taken from the game, a different look for each game
+- **Screensaver**: six styles, two per theme, with a large clock and your values. It starts just before Windows turns the screen off, never during a game or a video. Set it up in **More**
+- **Updates**: when a new version is out, the HUD asks if you want it. It installs only if you say yes
 - **No injection**: it is a separate window that lets clicks through
 
 ## Quick guide
@@ -76,6 +84,8 @@ Measured on a Ryzen 7 7800X3D and an RTX 5070, with the real app and a simulated
 
 The HUD is drawn by the CPU and updates once a second, so it does not take the graphics card away from the game. The FPS lost are an average, within the margin of error of the test. With the charts open, the slowest frames (1% low) dropped by up to 6%.
 
+With the screensaver open, CPU goes from 0.2% to 2.1% depending on the style, and RAM is about 60 MB.
+
 ## Good to know
 
 - GPU power is available on NVIDIA cards only. With AMD and Intel, power is that of the CPU alone.
@@ -91,7 +101,9 @@ The HUD is drawn by the CPU and updates once a second, so it does not take the g
 
 ## Privacy
 
-No account, no telemetry, no update checks: your settings and sessions stay on your PC. While an online game is running, the HUD sends one empty ping per second to the game's server, or to the nearest point that answers, to measure the delay. To stop it, turn off **Ping** and the **Packet loss** alert. The driver button starts the PawnIO download, only when you press it.
+No account, no telemetry: your settings and sessions stay on your PC. While an online game is running, the HUD sends one empty ping per second to the game's server, or to the nearest point that answers, to measure the delay. To stop it, turn off **Ping** and the **Packet loss** alert. The driver button starts the PawnIO download, only when you press it.
+
+Once a day the HUD asks GitHub whether there is a new version, without sending anything about you or your PC. To stop it, turn off **Check for updates** in **More**. Copies installed with winget do not check: winget updates them.
 
 ## Code signing policy
 
