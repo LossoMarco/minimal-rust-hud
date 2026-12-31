@@ -83,6 +83,24 @@ The HUD is drawn by the CPU and updates once a second, so it does not take the g
 - In exclusive full screen, used by some older games, the overlay may not appear: use borderless mode.
 - Anti-cheat compatibility has not been verified. PawnIO is a kernel driver: if in doubt, do not install it.
 
+## Uninstall
+
+1. If **Start with Windows** is on, turn it off in the panel: this removes the scheduled task and the copy in `C:\Program Files\HUD`.
+2. Quit the HUD from its icon near the clock, then delete `hud.exe`, `%APPDATA%\HUD` and, if it is still there, `C:\Program Files\HUD`.
+3. If you installed PawnIO and no other program uses it, remove it from **Settings > Apps** in Windows.
+
+## Privacy
+
+No account, no telemetry, no update checks: your settings and sessions stay on your PC. While an online game is running, the HUD sends one empty ping per second to the game's server, or to the nearest point that answers, to measure the delay. To stop it, turn off **Ping** and the **Packet loss** alert. The driver button starts the PawnIO download, only when you press it.
+
+## Code signing policy
+
+The current releases are not signed yet. Signing through SignPath Foundation is planned. Once it is active: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers, reviewers and approvers: [Marco Losso](https://github.com/LossoMarco)
+- Signed files are built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository, and each release is approved by hand
+- Privacy policy: see [Privacy](#privacy)
+
 ## Build
 
 Rust (MSVC):

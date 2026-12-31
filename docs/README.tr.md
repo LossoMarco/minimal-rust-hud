@@ -83,6 +83,18 @@ HUD'u CPU çizer ve saniyede bir yeniler, bu yüzden ekran kartını oyunun elin
 - Bazı eski oyunların özel tam ekran modunda katman görünmeyebilir: kenarlıksız modu kullan.
 - Hile önleme sistemleriyle uyumluluk doğrulanmadı. PawnIO bir çekirdek sürücüsüdür: emin değilsen kurma.
 
+## Kaldırma
+
+1. **Windows ile başlat** açıksa panelden kapat: zamanlanmış görevi ve `C:\Program Files\HUD` içindeki kopyayı siler.
+2. Saatin yanındaki simgesinden HUD'dan çık, sonra `hud.exe` dosyasını, `%APPDATA%\HUD` klasörünü ve hâlâ duruyorsa `C:\Program Files\HUD` klasörünü sil.
+3. PawnIO'yu kurduysan ve başka bir program kullanmıyorsa Windows'ta **Ayarlar > Uygulamalar** bölümünden kaldır.
+
+## Gizlilik
+
+Hesap yok, telemetri yok, güncelleme denetimi yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimiçi bir oyun sırasında HUD, gecikmeyi ölçmek için oyunun sunucusuna veya yanıt veren en yakın noktaya saniyede bir boş ping gönderir. Durdurmak için **Ping** değerini ve **Paket kaybı** uyarısını kapat. Sürücü düğmesi PawnIO indirmesini yalnızca sen bastığında başlatır.
+
+Kod imzalama: [Code signing policy](../README.md#code-signing-policy) (İngilizce).
+
 ## Derleme
 
 Rust (MSVC):

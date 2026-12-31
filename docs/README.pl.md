@@ -83,6 +83,18 @@ HUD jest rysowany przez CPU i odświeżany raz na sekundę, więc nie odbiera gr
 - W wyłącznym trybie pełnoekranowym niektórych starszych gier nakładka może się nie pojawić: użyj trybu bez ramek.
 - Zgodność z systemami anti-cheat nie została sprawdzona. PawnIO to sterownik jądra: w razie wątpliwości nie instaluj go.
 
+## Odinstalowanie
+
+1. Jeśli opcja **Uruchamiaj z Windows** jest włączona, wyłącz ją w panelu: usuwa to zaplanowane zadanie i kopię w `C:\Program Files\HUD`.
+2. Zakończ HUD z ikony obok zegara, a potem usuń `hud.exe`, `%APPDATA%\HUD` i, jeśli nadal istnieje, `C:\Program Files\HUD`.
+3. Jeśli zainstalowałeś PawnIO i nie używa go żaden inny program, usuń go w **Ustawienia > Aplikacje** systemu Windows.
+
+## Prywatność
+
+Bez konta, bez telemetrii, bez sprawdzania aktualizacji: ustawienia i sesje zostają na twoim komputerze. Podczas gry online HUD wysyła jeden pusty ping na sekundę do serwera gry lub do najbliższego punktu, który odpowiada, aby zmierzyć opóźnienie. Aby to zatrzymać, wyłącz **Ping** i alert **Utrata pakietów**. Przycisk sterownika rozpoczyna pobieranie PawnIO, tylko gdy go naciśniesz.
+
+Podpis kodu: [Code signing policy](../README.md#code-signing-policy) (po angielsku).
+
 ## Kompilacja
 
 Rust (MSVC):

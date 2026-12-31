@@ -1,0 +1,76 @@
+# Compila hud.exe dal codice di questo repository, su un computer di GitHub.
+# Parte con un tag v* (o a mano). La firma si accende quando esistono le variabili SIGNPATH_* del repository.
+name: Release build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV
+
+      - name: Tag and version match
+        if: github.ref_type == 'tag'
+        run: |
+          $v = (cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages[0].version
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Cargo.toml says $v, the tag is $env:GITHUB_REF_NAME" }
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Version metadata and checksum
+        run: |
+          $f = Get-Item target/release/hud.exe
+          if ($f.VersionInfo.ProductName -ne 'Minimal Rust HUD' -or -not $f.VersionInfo.ProductVersion) { throw 'Version metadata is missing' }
+          $f.VersionInfo | Format-List ProductName, ProductVersion, FileVersion
+          Get-FileHash $f -Algorithm SHA256 | Format-List
+
+      - name: Upload unsigned file
+        id: unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hud-unsigned
+          path: target/release/hud.exe
+          if-no-files-found: error
+
+      # Ogni firma va approvata a mano su SignPath: si aspetta fino a un'ora.
+      - name: Sign
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Upload signed file
+        if: github.ref_type == 'tag' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hud-signed
+          path: signed/hud.exe
+          if-no-files-found: error

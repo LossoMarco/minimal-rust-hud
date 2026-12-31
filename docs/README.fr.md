@@ -83,6 +83,18 @@ Le HUD est dessiné par le CPU et s'actualise une fois par seconde : il ne prend
 - En plein écran exclusif, utilisé par certains anciens jeux, l'overlay peut ne pas apparaître : utilisez le mode sans bordure.
 - La compatibilité avec les anti-triche n'a pas été vérifiée. PawnIO est un pilote noyau : en cas de doute, ne l'installez pas.
 
+## Désinstaller
+
+1. Si **Lancer avec Windows** est activé, désactivez-le dans le panneau : cela supprime la tâche planifiée et la copie dans `C:\Program Files\HUD`.
+2. Quittez le HUD depuis son icône près de l'horloge, puis supprimez `hud.exe`, `%APPDATA%\HUD` et, s'il existe encore, `C:\Program Files\HUD`.
+3. Si vous avez installé PawnIO et qu'aucun autre programme ne l'utilise, retirez-le dans **Paramètres > Applications** de Windows.
+
+## Confidentialité
+
+Aucun compte, aucune télémétrie, aucune recherche de mises à jour : réglages et sessions restent sur votre PC. Pendant un jeu en ligne, le HUD envoie un ping vide par seconde au serveur du jeu, ou au point le plus proche qui répond, pour mesurer le délai. Pour l'arrêter, désactivez **Ping** et l'alerte **Paquets perdus**. Le bouton du pilote lance le téléchargement de PawnIO, uniquement quand vous le pressez.
+
+Signature du code : [Code signing policy](../README.md#code-signing-policy) (en anglais).
+
 ## Compilation
 
 Rust (MSVC):

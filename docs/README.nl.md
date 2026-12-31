@@ -83,6 +83,18 @@ De HUD wordt door de CPU getekend en één keer per seconde bijgewerkt, dus het 
 - In exclusief volledig scherm van sommige oudere spellen verschijnt de overlay mogelijk niet: gebruik de randloze modus.
 - Compatibiliteit met anti-cheat is niet gecontroleerd. PawnIO is een kernelstuurprogramma: installeer het bij twijfel niet.
 
+## Verwijderen
+
+1. Staat **Starten met Windows** aan, zet het dan uit in het paneel: dat verwijdert de geplande taak en de kopie in `C:\Program Files\HUD`.
+2. Sluit de HUD af via het pictogram naast de klok en verwijder daarna `hud.exe`, `%APPDATA%\HUD` en, als die er nog is, `C:\Program Files\HUD`.
+3. Heb je PawnIO geïnstalleerd en gebruikt geen ander programma het, verwijder het dan in Windows via **Instellingen > Apps**.
+
+## Privacy
+
+Geen account, geen telemetrie, geen controle op updates: instellingen en sessies blijven op je pc. Tijdens een online spel stuurt de HUD één lege ping per seconde naar de spelserver, of naar het dichtstbijzijnde punt dat antwoordt, om de vertraging te meten. Zet **Ping** en de melding **Pakketverlies** uit om dit te stoppen. De knop voor het stuurprogramma start de download van PawnIO, alleen als je erop drukt.
+
+Codeondertekening: [Code signing policy](../README.md#code-signing-policy) (in het Engels).
+
 ## Compileren
 
 Rust (MSVC):
