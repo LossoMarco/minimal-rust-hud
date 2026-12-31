@@ -71,6 +71,26 @@ pub const SLIDERS: [(u32, u32, u32); 4] = [(50, 250, 5), (0, 90, 5), (0, TIMES.l
 /// Tempi della media, in secondi: 1 = valore istantaneo. Il cursore sceglie la posizione nella lista.
 pub const TIMES: [u32; 10] = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
 
+/// Salvaschermo: quando parte e quando poi si spegne lo schermo, con le scritte usate nel file.
+pub const STARTS: [&str; 4] = ["mai", "prima", "5", "15"];
+pub const STOPS: [&str; 3] = ["30", "60", "mai"];
+/// Valori in basso nel salvaschermo, in ordine: GPU, CPU, RAM, watt, memoria video.
+pub const VALUES: usize = 5;
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Saver {
+    pub start: u8, pub stop: u8,
+    /// Uno dei sei stili (due per tema); `None` = quello del tema in uso.
+    pub style: Option<u8>,
+    pub values: [bool; VALUES],
+    /// Data, secondi, ticchettio.
+    pub clock: [bool; 3],
+    /// Piena, media, notte.
+    pub light: u8,
+    /// Fascia dell'orologio nello stile Colonne; `None` = il colore del ping, l'unico che lì non serve già a un dato.
+    pub color: Option<u32>,
+}
+impl Default for Saver { fn default() -> Saver { Saver { start: 1, stop: 1, style: None, values: [true, true, true, true, false], clock: [true, true, false], light: 0, color: None } } }
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
     /// Indice in `lang::LANGS`.
@@ -115,6 +135,11 @@ pub struct Config {
     pub timer: u32,
     pub alarm: u32,
     pub alarm_on: bool,
+    pub saver: Saver,
+    /// Cerca nuove versioni; ultima volta (giorni dal 1970) e versione da non proporre più.
+    pub updates: bool,
+    pub checked: u32,
+    pub skip: String,
 }
 
 impl Default for Config {
@@ -146,6 +171,10 @@ impl Default for Config {
             timer: 1200,
             alarm: 1350,
             alarm_on: false,
+            saver: Saver::default(),
+            updates: true,
+            checked: 0,
+            skip: String::new(),
         }
     }
 }
@@ -220,6 +249,8 @@ impl Config {
         if i < 2 && !self.ticking { self.sound[0] = false; self.sound[1] = false; self.ticking = true }
         self.sound[i] ^= true;
     }
+    /// Stile del salvaschermo: quello scelto, o il primo del tema in uso.
+    pub fn style(&self) -> usize { self.saver.style.map_or(self.theme as usize * 2, |s| s as usize) }
     pub fn slider(&self, i: usize) -> u32 { [self.scale, self.clear, self.avg, self.volume][i] }
     pub fn secs(&self) -> u32 { TIMES[self.avg as usize] }
     /// Su un solo secondo minimo e massimo coincidono col valore: non si mostrano.
@@ -260,6 +291,16 @@ impl Config {
                 "avvisi" => c.alerts = v == "1",
                 "timer" => if let Ok(x) = v.parse::<u32>() { c.timer = x.min(5999) },
                 "sveglia" => if let Some((m, on)) = v.split_once(',') { if let Ok(m) = m.trim().parse::<u32>() { c.alarm = m.min(1439); c.alarm_on = on.trim() == "1" } },
+                "salvaschermo" => if let Some(i) = STARTS.iter().position(|x| *x == v) { c.saver.start = i as u8 },
+                "salva_spegni" => if let Some(i) = STOPS.iter().position(|x| *x == v) { c.saver.stop = i as u8 },
+                "salva_stile" => c.saver.style = v.parse().ok().filter(|x| *x < 6),
+                "salva_valori" => for (x, v) in c.saver.values.iter_mut().zip(v.split(',')) { *x = v.trim() == "1" },
+                "salva_orologio" => for (x, v) in c.saver.clock.iter_mut().zip(v.split(',')) { *x = v.trim() == "1" },
+                "salva_luce" => if let Ok(x) = v.parse::<u8>() { c.saver.light = x.min(2) },
+                "salva_colore" => c.saver.color = v.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()),
+                "aggiornamenti" => c.updates = v == "1",
+                "controllo" => c.checked = v.parse().unwrap_or(0),
+                "salta" => c.skip = v.chars().filter(|x| x.is_ascii_alphanumeric() || *x == '.' || *x == '-').take(24).collect(),
                 // Formato: modificatori:tasto (codici di Windows).
                 "scorciatoie" => for (i, p) in v.split(',').take(4).enumerate() {
                     if let Some((m, k)) = p.split_once(':') { if let (Ok(m), Ok(k)) = (m.trim().parse(), k.trim().parse()) { if valid_key((m, k)) { c.keys[i] = (m, k) } } }
@@ -299,6 +340,10 @@ impl Config {
             self.keys.map(|k| format!("{}:{}", k.0, k.1)).join(","));
         s += &format!("colori_gioco={}\npalette_colorate={}\nritmo={}\ncartolina={}\nvolume={}\navvisi={}\ntimer={}\nsveglia={},{}\n", self.game_colors as u8, self.solid as u8, self.rhythm as u8, self.card as u8, self.volume, self.alerts as u8, self.timer, self.alarm, self.alarm_on as u8);
         if let Some([x, y]) = self.screen { s += &format!("schermo={x},{y}\n") }
+        let (v, bits) = (&self.saver, |b: &[bool]| b.iter().map(|x| if *x { "1" } else { "0" }).collect::<Vec<_>>().join(","));
+        s += &format!("salvaschermo={}\nsalva_spegni={}\nsalva_stile={}\nsalva_valori={}\nsalva_orologio={}\nsalva_luce={}\nsalva_colore={}\n", STARTS[v.start as usize], STOPS[v.stop as usize],
+            v.style.map_or("tema".into(), |x| x.to_string()), bits(&v.values), bits(&v.clock), v.light, v.color.map_or("tema".into(), |c| format!("#{c:06x}")));
+        s += &format!("aggiornamenti={}\ncontrollo={}\nsalta={}\n", self.updates as u8, self.checked, self.skip);
         s += &format!("suono_orologio={}\n", self.ticking as u8);
         for (i, k) in SOUND_KEYS.iter().enumerate() { s += &format!("suono_{k}={}\n", self.sound[i] as u8) }
         for (i, k) in ALERT_KEYS.iter().enumerate() { s += &format!("avviso_{k}={},{}\n", self.alert[i].0 as u8, ALERTS[i].0[self.alert[i].1 as usize]) }
@@ -393,6 +438,8 @@ mod tests {
         assert_eq!((c.show[1], c.show[TIME], c.show[PING], c.colors[0][FPS], c.colors[2]), (false, true, true, 0x010203, d.colors[2]));
         assert_eq!((c.alerts, c.alert, c.sounds(), c.volume, c.card, c.rhythm, c.game_colors), (false, d.alert, [true; 3], 100, true, true, true));
         assert_eq!(c.alert.map(|a| a.0), [true, true, true, false, true, true]);
+        // Dalla 0.2.0: salvaschermo nello stile del tema, aggiornamenti accesi ma da controllare.
+        assert_eq!((c.saver, c.style(), c.updates, c.checked, c.skip.as_str()), (Saver::default(), 2, true, 0, ""));
     }
     #[test]
     fn watt_da_file_senza_colore() {
@@ -410,6 +457,8 @@ mod tests {
         let mut c = Config::default();
         c.lang = 11; c.theme = Theme::Capsula; c.colors[1][2] = 0x0a0b0c; c.colors[0][WATT] = 0x123456; c.show[7] = true; c.pos = [37.25, 101.5]; c.screen = Some([-960, 540]); c.row = true; c.scale = 130; c.clear = 45; c.avg = 7; c.minmax = false; c.only_game = true; c.keys = [(3, 74), (6, 0x70), (1, 0xDC), (7, 48)];
         c.colors[2][3] = 0x445566; c.game_colors = false; c.solid = true; c.rhythm = false; c.card = false; c.sound = [false, true, false]; c.ticking = false; c.volume = 35; c.alerts = true; c.alert[4] = (false, 2); c.timer = 61; c.alarm = 0; c.alarm_on = true; c.show[PING] = false;
+        c.saver = Saver { start: 3, stop: 2, style: Some(5), values: [false, true, false, true, true], clock: [false, true, true], light: 2, color: Some(0x0a0b0c) };
+        (c.updates, c.checked, c.skip) = (false, 20_818, "0.3.1".into());
         assert_eq!(Config::parse(&c.render()), c);
         c.theme = Theme::Solari;
         assert_eq!(Config::parse(&c.render()).theme, Theme::Solari);
@@ -417,10 +466,12 @@ mod tests {
         let mut b = Config::default();
         b.look(&c);
         assert_eq!((b.theme, b.pos, b.screen, b.solid, b.lang, b.volume, b.keys), (Theme::Solari, c.pos, c.screen, true, 0, 100, KEYS));
+        assert_eq!((b.saver, b.updates, b.skip.as_str()), (Saver::default(), true, ""));
     }
     #[test]
     fn file_rovinato_non_blocca() {
-        let c = Config::parse("tema=boh\nschermo=3\nschermo=a,1\nposizione=99\nposizione=NaN,3\nposizione=1,\ndimensione=9999\ntrasparenza=-4\nmedia=9999\navviso_ram=1,7\nsveglia=x\ntimer=-1\nblocchi_gpu=#zz\nblocchi_cpu=#ééé\ntasti=F99,x\n===\n");
+        let c = Config::parse("tema=boh\nschermo=3\nschermo=a,1\nposizione=99\nposizione=NaN,3\nposizione=1,\ndimensione=9999\ntrasparenza=-4\nmedia=9999\navviso_ram=1,7\nsveglia=x\ntimer=-1\nblocchi_gpu=#zz\nblocchi_cpu=#ééé\ntasti=F99,x\n===\nsalvaschermo=9\nsalva_stile=6\nsalva_luce=77\nsalva_colore=#ééé\nsalva_valori=1\ncontrollo=-3\nsalta=<b>0.3.1\n");
+        assert_eq!((c.saver, c.checked, c.skip.as_str()), (Saver { light: 2, ..Default::default() }, 0, "b0.3.1"));
         assert_eq!(c.pos, [100.0, 0.0]); assert_eq!((c.scale, c.clear, c.secs()), (250, 0, 60)); assert_eq!(c.colors, Config::default().colors); assert_eq!(c.keys, KEYS); assert_eq!((c.alert, c.alarm, c.timer), (Config::default().alert, 1350, 1200));
     }
 }

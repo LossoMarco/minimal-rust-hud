@@ -1,5 +1,5 @@
 //! Dati simulati (7800X3D + RTX 5070) per provare la grafica senza giocare: `hud --demo`, `hud --foto cartella`.
-use crate::{config::*, lang::{self, tr, K}, card, gfx::{Gfx, Res}, panel, sensors::Data, session::*, ui};
+use crate::{config::*, lang::{self, tr, K}, card, gfx::{Gfx, Res}, panel, sensors::Data, session::*, ui, update::Step};
 use windows::Win32::Foundation::SYSTEMTIME;
 
 fn wave(t: f32, a: f32, b: f32, c: f32, p: f32) -> f32 { a * (t * 0.21 + p).sin() + b * (t * 0.57 + p * 2.0 + 1.0).sin() + c * (t * 1.7 + p * 3.0 + 2.0).sin() }
@@ -70,7 +70,31 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<
         all.push((format!("{t}-velo"), Config { clear: 80, minmax: false, ..base.clone() }, Data { alert: Some(5), loss: Some(6.0), ..clock([4, 7, 1, 1, 0, 8], true) }, ui(3), false));
         all.push((format!("{t}-colori"), base.clone(), d.clone(), ui::Ui { pick: Some([NET, CPU, FPS][t]), game: "Fallout 76".into(), ..Default::default() }, false));
         all.push((format!("{t}-vuoto"), base.clone(), blank.0.clone(), ui(3), true));
-        all.push((format!("{t}-cartolina"), base, d.clone(), ui::Ui { open: Some(0), style: th, ..Default::default() }, false));
+        all.push((format!("{t}-cartolina"), base, d.clone(), ui::Ui { ended: true, open: Some(0), style: th, ..Default::default() }, false));
+    }
+    // Il salvaschermo: ogni stile fermo e, nello stile che cambia di più, a metà del cambio di minuto; poi la sua pagina e quella degli aggiornamenti.
+    if game.is_none() {
+        let idle = |i: i32| Data { gpu_u: Some(5.0), gpu_t: Some(41.0), gpu_w: Some(19.0), vram: Some(1.9), cpu_u: Some(7.0), cpu_t: Some(46.0), cpu_w: Some(28.0), ram: Some(9.4), ..data(i) };
+        let mut rest = History::default();
+        for i in -60..0 { rest.push(&Data { gpu_u: Some(5.0 + wave(i as f32, 1.0, 0.8, 0.8, 1.0)), cpu_u: Some(8.0 + wave(i as f32, 2.0, 1.4, 1.4, 4.0)), gpu_w: Some(19.0 + wave(i as f32, 1.0, 1.0, 1.0, 2.0)), ..idle(i) }) }
+        for style in 0..crate::saver::STYLES {
+            for (n, values, ms, light, size) in [("", 4, f32::MAX, 0, (1280, 720)), ("-cinque", 5, f32::MAX, 0, (1720, 720)), ("-uno", 1, f32::MAX, 0, (1280, 800)), ("-minuto", 4, 330.0, 1, (1280, 720))] {
+                let mut cfg = Config { lang: l, ..Default::default() };
+                cfg.saver.values = std::array::from_fn(|i| i < values);
+                cfg.saver.light = light;
+                let (d, mut old) = (idle(0), idle(-1));
+                if ms < f32::MAX { old.time = SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } }
+                g.begin(size.0, size.1, 1.0)?;
+                crate::saver::draw(&g, &crate::saver::Scene { cfg: &cfg, d: &d, old: &old, hist: &rest, ms }, style, size.0 as f32, size.1 as f32);
+                g.end()?;
+                save(&g, &format!("s{style}{n}"));
+            }
+        }
+        for (t, th) in THEMES.into_iter().enumerate() {
+            let cfg = Config { theme: th, lang: l, ..Default::default() };
+            all.push((format!("{t}-salva"), cfg.clone(), idle(0), ui::Ui { page: ui::Page::Saver, off: Some(1800), ..Default::default() }, false));
+            all.push((format!("{t}-nuova"), cfg, idle(0), ui::Ui { page: ui::Page::News, news: Some(("0.3.1".into(), [Step::Ask, Step::Load(42), Step::Failed][t])), ..Default::default() }, false));
+        }
     }
     if let Some((name, tints)) = &game {
         println!("{name}: {tints:x?}");
@@ -80,7 +104,7 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<
     for (n, cfg, d, ui, empty) in &all {
         let note = empty.then_some((tr(K::Admin), ui::Act::Admin));
         let v = ui::View { cfg, d, old: &prev, hist: if *empty { &blank.1 } else { &h }, ses: (!empty).then_some(&s), live: false, log: if *empty { &[] } else { &log }, note, busy_keys: if *empty { &[KEYS[1]] } else { &[] }, capture: empty.then_some(ui::Capture { slot: 2, left: 8, taken: None }), auto: *empty, hover: None, focus: empty.then_some(3), ui };
-        if ui.open.is_none() {
+        if ui.page != ui::Page::Main {} else if ui.open.is_none() {
             // Con le palette a metà caduta, e ferme.
             for (i, flip) in [0.0, 0.62, 0.42, 0.2].into_iter().enumerate().take(if n.len() == 1 { 4 } else { 1 }) {
                 let d = Data { old: if i > 0 { SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } } else { d.time }, flip, ..d.clone() };

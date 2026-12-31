@@ -2,9 +2,11 @@
 use crate::card::{card, columns, when, CARD};
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
-use crate::lang::{nth, tr, K, LANGS};
+use crate::lang::{nth, put, tr, K, LANGS};
+use crate::saver;
 use crate::session::Summary;
 use crate::ui::*;
+use crate::update::{Step, NOW};
 use windows_numerics::Vector2;
 use Theme::*;
 
@@ -127,7 +129,7 @@ impl P<'_> {
             self.fit(l, bx + 39.5, by + 43.0, 88.0, if pick == Some(i) { self.k.bold } else { self.k.body }, 13.0, self.k.ink, if pick.is_some_and(|p| p != i) { 0.6 } else if pick.is_some() { 1.0 } else { 0.85 }, Al::C);
             self.hits.push(([bx, by, 79.0, 47.0], Act::Pick(i)));
         }
-        if let Some(i) = pick { self.swatches(x, y + 140.0, p[i]); return 140.0 + 31.0 * 5.0 }
+        if let Some(i) = pick { self.swatches(x, y + 140.0, p[i], Act::Paint); return 140.0 + 31.0 * 5.0 }
         // Solari ha anche le combinazioni di Blocchi, con una tinta di palette per riga.
         let sets = if cfg.theme == Solari { vec![2, 0] } else { vec![cfg.theme as usize] };
         for (s, t) in sets.iter().enumerate() {
@@ -146,13 +148,13 @@ impl P<'_> {
         140.0 + 48.0 * sets.len() as f32
     }
     /// La tavolozza, disegnata come il tema: un mosaico in Blocchi, pillole in Capsula, palette in Solari. `now` è il colore in uso.
-    fn swatches(&mut self, x: f32, y: f32, now: u32) {
+    fn swatches(&mut self, x: f32, y: f32, now: u32, act: impl Fn(usize) -> Act) {
         let (g, ink_) = (self.g, self.k.ink);
         let theme = self.v.cfg.theme;
         let r = if theme == Capsula { 13.5 } else { 0.0 };
         let (w, h) = if theme == Blocchi { (44.0, 31.0) } else { (40.0, 27.0) };
         for (i, c) in SWATCHES.into_iter().enumerate() {
-            let (cx, cy, act) = (x + 44.0 * (i % 8) as f32, y + 31.0 * (i / 8) as f32, Act::Paint(i));
+            let (cx, cy, act) = (x + 44.0 * (i % 8) as f32, y + 31.0 * (i / 8) as f32, act(i));
             if theme == Solari {
                 let [a, b] = leaf_tones(c);
                 g.rect(cx, cy, w, 12.5, a);
@@ -315,8 +317,11 @@ impl P<'_> {
         for (n, (t, name)) in THEMES.into_iter().zip(theme_names()).enumerate() { self.button(name, x + (bw + 8.0) * n as f32, y, bw, theme == t, Act::Style(t)) }
         self.button(tr(if v.ui.copied { K::Copied } else { K::Copy }), x, y + 60.0, side, true, Act::Copy);
         self.button(tr(K::Close), x, y + 112.0, side, false, Act::Close);
+        // Solo quando si è aperta da sola: dallo storico la si è voluta vedere.
+        let never = v.ui.ended && v.cfg.card;
+        if never { self.button(tr(K::DontShow), x, y + 164.0, side, false, Act::NoCard) }
         let Some(b) = v.log[i + 1..].iter().find(|b| !b.game.is_empty() && b.game == s.game) else { return };
-        let ty = y + 204.0;
+        let ty = y + if never { 256.0 } else { 204.0 };
         self.title(tr(K::Before), x, ty, side);
         if let Some(d) = when(b.day, "d MMMM yyyy") { self.free(&d, x, ty + 24.0, side, self.k.body, 15.0, self.k.ink); }
         for (n, (l, a, b, unit, up)) in [(tr(K::AvgFps), b.avg, s.avg, "", true), (tr(K::Low), b.low, s.low, "", true), ("GPU max", b.gpu, s.gpu, "°", false), ("CPU max", b.cpu, s.cpu, "°", false)].into_iter().filter(|x| x.1 > 0.0 && x.2 > 0.0).enumerate() {
@@ -331,6 +336,84 @@ impl P<'_> {
             self.g.rrect(x + side - 74.0, y - 2.0, 74.0, 34.0, self.k.radius, c, 1.0);
             self.g.text(&t, x + side - 37.0, y + 21.0, self.k.bold, 18.0, ink(c), 1.0, Al::C);
         }
+    }
+
+    // ---------- salvaschermo ----------
+    /// Pulsanti affiancati che riempiono `w`, larghi in proporzione alle scritte.
+    fn chips(&mut self, [x, y, w]: [f32; 3], items: Vec<(String, bool, Act)>) {
+        let wide: Vec<f32> = items.iter().map(|i| self.g.width(&i.0, self.k.bold, 15.0) + 26.0).collect();
+        let k = (w - 6.0 * (items.len() - 1) as f32) / wide.iter().sum::<f32>();
+        let mut at = x;
+        for ((s, on, a), n) in items.into_iter().zip(wide) { self.tile(&s, [at.round(), y, (at + n * k).round() - at.round(), 38.0], on, a, self.k.bg, self.k.ink); at += n * k + 6.0 }
+    }
+    /// A sinistra com'è adesso, dal vivo, e i sei stili; a destra le scelte.
+    fn saver(&mut self, w: f32, h: f32) {
+        let (g, v, s, pad, rw) = (self.g, self.v, self.v.cfg.saver, 32.0, 400.0);
+        let (rx, style) = (w - pad - rw, v.cfg.style());
+        let (sw, sh) = saver::SIZE;
+        let pw = (w - pad * 2.0 - rw - 40.0).min((h - 330.0) * sw / sh).floor();
+        let (ph, py) = ((pw * sh / sw).floor(), 76.0);
+        self.fit(tr(K::Saver), pad, 56.0, pw, self.k.bold, 28.0, self.k.ink, 1.0, Al::L);
+        // Finita la caduta il disegno è quello fermo, ma chi si è mosso va rifatto ancora una volta.
+        let ms = if v.d.flip > 0.0 { (1.0 - v.d.flip) * saver::FALL } else { 1e6 };
+        g.inset([pad, py, pw, ph], pw / sw, || saver::draw(g, &saver::Scene { cfg: v.cfg, d: v.d, old: v.old, hist: v.hist, ms }, style, sw, sh));
+        g.outline(pad - 0.5, py - 0.5, pw + 1.0, ph + 1.0, 0.0, self.k.ink, 0.35, 1.0);
+        // I sei stili, due per tema, in piccolo e fermi.
+        let (tw, y) = (((pw - 80.0) / 6.0).floor(), py + ph + 22.0);
+        let th = (tw * sh / sw).round();
+        for i in 0..saver::STYLES {
+            let (x, act) = (pad + (tw + 8.0) * i as f32 + 20.0 * (i / 2) as f32, Act::Set(Opt::Style, i));
+            if i % 2 == 0 { self.fit(theme_names()[i / 2], x, y + 12.0, tw * 2.0 + 8.0, self.k.body, 15.0, self.k.ink, 0.85, Al::L); }
+            if !g.redoing() { g.inset([x, y + 24.0, tw, th], tw / sw, || saver::draw(g, &saver::Scene { cfg: v.cfg, d: v.d, old: v.d, hist: v.hist, ms: f32::MAX }, i, sw, sh)) }
+            let (on, hot) = (i == style, v.hover == Some(act));
+            g.outline(x - 2.0, y + 22.0, tw + 4.0, th + 4.0, 0.0, self.k.ink, if on { 1.0 } else if hot { 0.7 } else { 0.3 }, if on { 3.0 } else { 1.0 });
+            self.hits.push(([x, y + 24.0, tw, th], act));
+        }
+        let mut ty = y + th + 58.0;
+        for k in [Some(K::SaverEnds), Some(K::SaverSkips), (s.stop == 2).then_some(K::StayOn)].into_iter().flatten() { self.fit(tr(k), pad, ty, pw, self.k.body, 16.0, self.k.ink, 0.85, Al::L); ty += 24.0 }
+        let bw = ((pw - 8.0) / 2.0).min(240.0);
+        self.button(tr(K::Try), pad, h - 76.0, bw, true, Act::Try);
+        self.button(tr(K::Close), pad + bw + 8.0, h - 76.0, bw, false, Act::Close);
+
+        let set = |o: Opt, i: usize, on: bool, t: String| (t, on, Act::Set(o, i));
+        let (start, stop) = (|i: usize, t: String| set(Opt::Start, i, s.start as usize == i, t), |i: usize, t: String| set(Opt::Stop, i, s.stop as usize == i, t));
+        let mut y = 40.0;
+        self.title(tr(K::When), rx, y + 16.0, rw);
+        self.chips([rx, y + 30.0, rw], vec![start(0, tr(K::Never).into()), start(1, tr(K::BeforeOff).into())]);
+        self.chips([rx, y + 74.0, rw], vec![start(2, put(K::AfterMin, 5)), start(3, put(K::AfterMin, 15))]);
+        let known = v.ui.off.map_or(tr(K::OffNever).to_string(), |s| put(K::OffAfter, s.div_ceil(60)));
+        self.fit(&known, rx, y + 133.0, rw, self.k.body, 15.0, self.k.ink, 0.85, Al::L);
+        y += 158.0;
+        let rows = [
+            (K::Then, vec![stop(0, put(K::AfterMin, 30)), stop(1, put(K::AfterMin, 60)), stop(2, tr(K::Never).into())]),
+            (K::Values, ["GPU", "CPU", "RAM", "Watt", "VRAM"].iter().enumerate().map(|(i, t)| set(Opt::Value, i, s.values[i], t.to_string())).collect()),
+            (K::Clock, [K::Date, K::Seconds, K::Ticks].iter().enumerate().map(|(i, t)| set(Opt::Clock, i, s.clock[i], tr(*t).into())).collect()),
+            (K::Light, [tr(K::Full), tr(K::Half), nth(K::Presets, 3)].iter().enumerate().map(|(i, t)| set(Opt::Light, i, s.light as usize == i, t.to_string())).collect()),
+        ];
+        for (name, items) in rows { self.title(tr(name), rx, y + 16.0, rw); self.chips([rx, y + 30.0, rw], items); y += 92.0 }
+        // Solo lo stile Colonne ha una fascia col colore dell'orologio tutta sua.
+        if style == 0 {
+            self.title(tr(K::ClockColor), rx, y + 16.0, rw);
+            self.swatches(rx, y + 32.0, s.color.unwrap_or(v.cfg.colors[0][NET]), |i| Act::Set(Opt::Tint, i));
+        }
+    }
+
+    // ---------- aggiornamento ----------
+    /// La versione nuova: si chiede sempre, e si può dire di no.
+    fn news(&mut self, w: f32, h: f32) {
+        let Some((version, step)) = &self.v.ui.news else { return };
+        let (mid, bw, y) = (w / 2.0, 400.0, (h / 2.0 - 150.0).round());
+        let x = (mid - bw / 2.0).round();
+        self.fit(&put(K::NewVersion, version), mid, y, w - 120.0, self.k.bold, 44.0, self.k.ink, 1.0, Al::C);
+        self.fit(&put(K::YouHave, NOW), mid, y + 38.0, w - 120.0, self.k.body, 18.0, self.k.ink, 0.85, Al::C);
+        if let Step::Load(p) = step {
+            self.g.rrect(x, y + 92.0, bw, 14.0, self.k.radius, self.k.off, 1.0);
+            self.g.rrect(x, y + 92.0, (bw * *p as f32 / 100.0).max(14.0), 14.0, self.k.radius, self.k.ink, 1.0);
+            self.fit(&put(K::Loading, p), mid, y + 140.0, bw, self.k.bold, 18.0, self.k.ink, 1.0, Al::C);
+            return
+        }
+        self.fit(tr(if *step == Step::Failed { K::UpdateError } else { K::UpdateHow }), mid, y + 88.0, w - 120.0, self.k.body, 18.0, self.k.ink, 1.0, Al::C);
+        for (i, (k, a)) in [(K::UpdateNow, Act::Install), (K::Whats, Act::Whats), (K::Later, Act::Later), (K::Skip, Act::Skip)].into_iter().enumerate() { self.button(tr(k), x, y + 124.0 + 52.0 * i as f32, bw, i == 0, a) }
     }
 
     // ---------- orologio ----------
@@ -471,7 +554,7 @@ impl P<'_> {
             2 => {
                 self.keys(x, y, w);
                 y += 128.0;
-                for (s, on, a) in self.switches() { self.button(s, x, y, w, on, a); y += 52.0 }
+                for (s, on, a) in self.switches() { self.button(&s, x, y, w, on, a); y += 52.0 }
                 y += 14.0;
                 self.slider(2, x, y, w, true);
                 self.profile(x, y + 52.0, w);
@@ -506,13 +589,20 @@ impl P<'_> {
             _ => {
                 self.keys(x, y1, lw);
                 let bw = (lw - 16.0) / 3.0;
-                for (i, (s, on, a)) in self.switches().into_iter().enumerate() { self.button(s, x + (bw + 8.0) * i as f32, y1 + 130.0, bw, on, a) }
-                self.slider(2, x, y1 + 204.0, lw.min(420.0), true);
+                for (i, (s, on, a)) in self.switches().into_iter().enumerate() { self.button(&s, x + (bw + 8.0) * (i % 3) as f32, y1 + 128.0 + 52.0 * (i / 3) as f32, bw, on, a) }
+                self.slider(2, x, y1 + 250.0, lw.min(420.0), true);
                 self.profile(rx, y1, rw);
             }
         }
     }
-    fn switches(&self) -> [(&'static str, bool, Act); 3] { [(tr(K::OnlyGame), self.v.cfg.only_game, Act::OnlyGame), (tr(K::Startup), self.v.auto, Act::Startup), (tr(K::Card), self.v.cfg.card, Act::Card)] }
+    /// Interruttori, e il salvaschermo che ha una pagina sua. Con winget gli aggiornamenti li cerca lui.
+    fn switches(&self) -> Vec<(String, bool, Act)> {
+        let mut l = vec![(tr(K::OnlyGame).into(), self.v.cfg.only_game, Act::OnlyGame), (tr(K::Startup).into(), self.v.auto, Act::Startup), (tr(K::Card).into(), self.v.cfg.card, Act::Card)];
+        if !self.v.ui.managed { l.push((tr(K::Updates).into(), self.v.cfg.updates, Act::Updates)) }
+        // Non si accende né si spegne: apre la sua pagina, e la freccia lo dice.
+        l.push((format!("{} →", tr(K::Saver)), false, Act::Saver));
+        l
+    }
 }
 fn theme_names() -> [&'static str; 3] { [tr(K::Blocks), tr(K::Capsule), "Solari"] }
 
@@ -530,7 +620,7 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
     g.rect(0.0, 0.0, w, h, bg);
     let (pad, gap, rw) = (24.0, 16.0, 420.0);
     let (lw, rx) = (w - pad * 2.0 - gap - rw, w - pad - rw);
-    if let Some(i) = v.ui.open.filter(|i| *i < v.log.len()) { p.open(i, w, h) } else { match theme {
+    if let Some(i) = v.ui.open.filter(|i| *i < v.log.len()) { p.open(i, w, h) } else if v.ui.page == Page::Saver { p.saver(w, h) } else if v.ui.page == Page::News && v.ui.news.is_some() { p.news(w, h) } else { match theme {
         Blocchi => {
             let (sh, lh) = (400.0, 176.0);
             let top = h - sh - lh;
@@ -619,11 +709,15 @@ mod tests {
         crate::lang::set(lang);
         let (w, h) = PANEL_MIN;
         let mut errors = vec![];
-        for theme in THEMES { for state in 0..9 { for ses in [Some(&s), None] {
+        for theme in THEMES { for state in 0..13 { for ses in [Some(&s), None] {
             let mut d = crate::demo::data(0);
             let mut cfg = Config { lang, theme, alerts: true, ..Default::default() };
             let mut ui = Ui { tab: state % 4, game: "Fallout 76".into(), ..Default::default() };
-            match state { 1 => ui.tool = Some(0), 2 => { ui.tool = Some(1); cfg.alarm_on = true } 3 => { d.digits = Some([[0, 0, 1, 9, 5, 9]; 2]); ui.run = Run::On; cfg.alarm_on = true } 4 => { d.digits = Some([[0; 6]; 2]); d.ring = true } 5 => ui.run = Run::Paused, 6 => { ui.open = Some(0); ui.style = theme } 8 => ui.pick = Some(CLOCK), _ => {} }
+            match state { 1 => ui.tool = Some(0), 2 => { ui.tool = Some(1); cfg.alarm_on = true } 3 => { d.digits = Some([[0, 0, 1, 9, 5, 9]; 2]); ui.run = Run::On; cfg.alarm_on = true } 4 => { d.digits = Some([[0; 6]; 2]); d.ring = true } 5 => ui.run = Run::Paused, 6 => { ui.open = Some(0); ui.style = theme; ui.ended = true } 8 => ui.pick = Some(CLOCK), _ => {} }
+            // Salvaschermo in ogni stile che cambia la pagina, e le facce dell'aggiornamento.
+            if state >= 9 { ui.page = if state < 11 { Page::Saver } else { Page::News } }
+            if state == 9 { cfg.saver = Saver { stop: 2, values: [true; VALUES], ..Default::default() }; ui.off = Some(1800) }
+            if state >= 11 { ui.news = Some(("10.10.10".into(), if state == 11 { Step::Failed } else if ses.is_some() { Step::Load(100) } else { Step::Ask })) }
             let v = View { cfg: &cfg, d: &d, old: &old, hist: &hist, ses, live: true, log: if ses.is_some() { &log } else { &[] }, note: Some((tr(if state % 2 == 0 { K::Admin } else { K::Driver }), Act::Admin)), busy_keys: &KEYS[..2], capture: Some(Capture { slot: 2, left: 8, taken: None }), auto: false, hover: None, focus: None, ui: &ui };
             g.begin(w as i32, h as i32, 1.0).unwrap();
             let hits = panel(&g, &v, w, h);

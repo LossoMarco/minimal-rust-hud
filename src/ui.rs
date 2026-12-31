@@ -4,6 +4,7 @@ use crate::gfx::{Al, Font, Gfx};
 use crate::lang::{code, decimal, tr, K};
 use crate::sensors::Data;
 use crate::session::{pace, History, Summary};
+use crate::update::Step;
 use std::collections::VecDeque;
 use windows::{core::HSTRING, Win32::{Foundation::SYSTEMTIME, Globalization::GetDateFormatEx}};
 use windows_numerics::Vector2;
@@ -22,7 +23,16 @@ pub enum Act {
     Open(usize), Scroll(bool), Style(Theme), Copy, Close,
     /// Timer (0) e sveglia (1): apre la scelta, cambia una cifra, minuti pronti, avvia o ferma, azzera.
     Tool(usize), Digit(usize, bool), Mins(u32), Go, Zero,
+    /// Salvaschermo: apre le impostazioni, cambia una scelta, lo fa partire.
+    Saver, Set(Opt, usize), Try,
+    /// Aggiornamenti: li cerca o no, apre la proposta, installa, mostra cosa cambia, rimanda, salta la versione. Cartolina: non più a fine partita.
+    Updates, News, Install, Whats, Later, Skip, NoCard,
 }
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Opt { Start, Stop, Style, Value, Clock, Light, Tint }
+/// Pagina che prende il posto del pannello.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub enum Page { #[default] Main, Saver, News }
 pub type Hit = ([f32; 4], Act);
 
 /// Scorciatoia in attesa dei tasti nuovi: quale, secondi rimasti, combinazione appena rifiutata perché già di un altro comando.
@@ -43,8 +53,13 @@ pub struct Ui {
     pub pick: Option<usize>,
     /// Gioco di cui si sta usando il profilo.
     pub game: String,
+    /// Cartolina aperta da sola, perché la partita è appena finita.
+    pub ended: bool,
+    pub page: Page,
+    /// Secondi dopo cui Windows spegne lo schermo; versione nuova, a che punto è e la scritta che la annuncia; programma gestito da winget.
+    pub off: Option<u32>, pub news: Option<(String, Step)>, pub tag: String, pub managed: bool,
 }
-impl Default for Ui { fn default() -> Ui { Ui { tab: 0, from: 0, open: None, style: Blocchi, copied: false, tool: None, run: Run::Idle, pick: None, game: String::new() } } }
+impl Default for Ui { fn default() -> Ui { Ui { tab: 0, from: 0, open: None, style: Blocchi, copied: false, tool: None, run: Run::Idle, pick: None, game: String::new(), ended: false, page: Page::Main, off: None, news: None, tag: String::new(), managed: false } } }
 
 pub struct View<'a> {
     pub cfg: &'a Config, pub d: &'a Data,
@@ -76,7 +91,7 @@ fn face(c: u32, clear: u32) -> (u32, (u32, f32)) {
     let (t, h) = if clear >= 50 && lum(c) > MID { (c, 0x111111) } else { (ink(c), c) };
     (t, (h, clear as f32 / 100.0 * 0.6))
 }
-fn tint(c: u32) -> u32 { if lum(c) > MID { mix(c, 0xffffff, 0.55) } else { mix(c, 0, 0.45) } }
+pub fn tint(c: u32) -> u32 { if lum(c) > MID { mix(c, 0xffffff, 0.55) } else { mix(c, 0, 0.45) } }
 /// Ombra sotto i grafici: più scura ma anche più satura, così il colore non si spegne.
 pub fn shade(c: u32) -> u32 {
     if lum(c) <= MID { return mix(c, 0xffffff, 0.16) }
@@ -91,8 +106,8 @@ pub fn n0(v: Option<f32>) -> String { v.map(|x| format!("{x:.0}")).unwrap_or("�
 /// Con un decimale: solo per il dato principale di RAM e VRAM.
 pub fn n1(v: Option<f32>) -> String { v.map(|x| decimal(format!("{x:.1}"))).unwrap_or("–".into()) }
 pub fn with(v: Option<f32>, unit: &str) -> Option<String> { v.map(|x| format!("{x:.0}{unit}")) }
-fn ratio(a: Option<f32>, b: Option<f32>) -> Option<f32> { Some(a? / b?) }
-fn some(x: Vec<Option<String>>) -> Vec<String> { x.into_iter().flatten().collect() }
+pub fn ratio(a: Option<f32>, b: Option<f32>) -> Option<f32> { Some(a? / b?) }
+pub fn some(x: Vec<Option<String>>) -> Vec<String> { x.into_iter().flatten().collect() }
 pub fn dur(s: u32) -> String {
     match (s / 3600, s / 60 % 60) { (0, 0) => format!("{s} s"), (0, m) => format!("{m} min"), (h, m) => format!("{h} h {m} min") }
 }
@@ -114,7 +129,7 @@ fn clock_text(d: &Data, secs: bool) -> [String; 2] {
 /// Aspetto di una fila di palette: due metà di tono diverso, cifre, alone, opacità, e lo sfondo che c'è dietro (colore, opacità).
 #[derive(Clone, Copy)]
 pub struct Leaf { font: Font, size: f32, tones: [u32; 2], ink: u32, halo: (u32, f32), a: f32, under: (u32, f32) }
-impl Leaf { pub fn digits(&self) -> u32 { self.ink } pub fn back(&self) -> u32 { self.tones[1] } }
+impl Leaf { pub fn digits(&self) -> u32 { self.ink } pub fn tones(&self) -> [u32; 2] { self.tones } pub fn back(&self) -> u32 { self.tones[1] } }
 /// Larghezza di una paletta, spazio tra due palette e tra due coppie, per palette alte `h`.
 fn flap(h: f32) -> (f32, f32, f32) { ((h * 0.64).round(), (h * 0.05).round().max(1.0), (h * 0.2).round()) }
 pub fn flaps_w(secs: bool, h: f32) -> f32 {
@@ -146,11 +161,11 @@ fn leaf_color(bg: u32, t: u32) -> u32 {
     ch.iter().fold(0, |a, v| a << 8 | (v * 1.45 + add).min(255.0) as u32)
 }
 /// Palette alla maniera degli altri temi: ricavate dallo sfondo `c` che hanno dietro, con cifre `t`.
-pub fn plain(cfg: &Config, c: u32, t: u32, halo: (u32, f32), a: f32, under: f32) -> Leaf {
-    Leaf { font: if cfg.theme == Capsula { Font::FBold } else { Font::Bold }, size: 0.86, tones: flap_tones(c), ink: t, halo, a, under: (c, under) }
-}
+pub fn plain(cfg: &Config, c: u32, t: u32, halo: (u32, f32), a: f32, under: f32) -> Leaf { Leaf { halo, a, under: (c, under), ..tinted(cfg.theme, c, t) } }
+/// Le stesse, opache, per il tema dato.
+pub fn tinted(theme: Theme, c: u32, t: u32) -> Leaf { Leaf { font: if theme == Capsula { Font::FBold } else { Font::Bold }, size: 0.86, tones: flap_tones(c), ink: t, halo: (0, 0.0), a: 1.0, under: (c, 1.0) } }
 /// Un colore scelto a mano può confondersi con le palette: si porta verso il nero o il bianco quanto basta.
-fn legible(c: u32, on: [u32; 2]) -> u32 { let e = ink(on[0]); (0..=20).map(|k| mix(c, e, k as f32 / 20.0)).find(|x| on.iter().all(|t| contrast(*x, *t) >= 4.5)).unwrap_or(e) }
+pub fn legible(c: u32, on: [u32; 2]) -> u32 { let e = ink(on[0]); (0..=20).map(|k| mix(c, e, k as f32 / 20.0)).find(|x| on.iter().all(|t| contrast(*x, *t) >= 4.5)).unwrap_or(e) }
 /// Cifre dell'orologio nel tema Capsula: il loro colore, leggibile sulle palette dello sfondo `bg`.
 pub fn digits_ink(p: &Palette, bg: u32) -> u32 { legible(p[CLOCK], flap_tones(bg)) }
 /// Palette del tema Solari per la riga `i`, su sfondo opaco all'`a`.
@@ -163,11 +178,31 @@ pub fn solari(p: &Palette, solid: bool, i: usize, clear: u32, bg: u32) -> Leaf {
     let (t, h) = if clear >= 50 && lum(t) <= MID { (tones[1], 0x111111) } else { (t, tones[0]) };
     Leaf { font: Font::Bold, size: 0.8, tones, ink: t, halo: (h, clear as f32 / 100.0 * 0.6), a, under: (bg, a) }
 }
+/// Una paletta senza segni, che cambia solo colore: `new` e `old` sono i toni delle due metà. Con `None` non partecipa al giro in corso.
+pub fn pixel(g: &Gfx, bg: u32, flip: Option<f32>, new: [u32; 2], old: [u32; 2], [x, y, w, h]: [f32; 4]) {
+    if flip.is_none() && g.redoing() { return }
+    let f = flip.unwrap_or(0.0);
+    let (mid, cut) = (y + h / 2.0, (h / 26.0).max(1.5));
+    let half = |c: u32, side: usize, from: f32, to: f32| {
+        let (p, l) = (if side == 0 { mid - cut / 2.0 - to * (h - cut) / 2.0 } else { mid + cut / 2.0 + from * (h - cut) / 2.0 }, (to - from) * (h - cut) / 2.0);
+        if l > 0.05 { g.rect(x, p, w, l, c) }
+    };
+    let draw = || {
+        if f <= 0.0 { half(new[0], 0, 0.0, 1.0); half(new[1], 1, 0.0, 1.0); return }
+        let turn = ((1.0 - f).powf(1.7) * std::f32::consts::PI).cos();
+        let (up, down) = (turn.max(0.0), (-turn).max(0.0));
+        half(new[0], 0, up, 1.0);
+        half(old[1], 1, down, 1.0);
+        half(mix(old[0], 0, (1.0 - up) * 0.3), 0, 0.0, up);
+        half(mix(new[1], 0, (1.0 - down) * 0.3), 1, 0.0, down);
+    };
+    if flip.is_none() { draw() } else { g.live([x, y, w, h], (bg, 1.0), draw) }
+}
 /// Una paletta divisa a metà dal perno. Quando cambia, la metà sopra con il segno vecchio cade sul perno e scopre quello nuovo.
 fn cell(g: &Gfx, l: &Leaf, flip: f32, n: char, o: char, x: f32, y: f32, h: f32) {
     if n == o && g.redoing() { return }
     let w = flap(h).0;
-    let (size, mid, cut) = (h * l.size, y + h / 2.0, (h / 26.0).max(1.5));
+    let (size, mid, cut) = (h * l.size, y + h / 2.0, (h / 26.0).clamp(1.5, 6.0));
     // Mezza paletta: `side` 0 sopra e 1 sotto, visibile solo tra `from` e `to` (frazioni della sua altezza, dal perno in fuori).
     let half = |ch: char, side: usize, from: f32, to: f32, dark: f32| {
         if to - from < 0.01 { return }
@@ -648,7 +683,8 @@ mod tests {
         let (hist, s, old, mut d) = (crate::demo::history(1), crate::demo::session(), crate::demo::data(-1), crate::demo::data(0));
         d.old = SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time };
         let ui = Ui::default();
-        for theme in THEMES { for clear in [0, 60] { for scale in [0.7, 1.0, 1.25] { for what in 0..3 {
+        for theme in THEMES { for clear in [0, 60] { for scale in [0.7, 1.0, 1.25] { for what in 0..4 {
+            let ui = Ui { page: if what == 3 { Page::Saver } else { Page::Main }, ..ui.clone() };
             let cfg = Config { theme, clear, ..Default::default() };
             let (w, h) = match what { 0 => compact_size(&a, &cfg, &d), 1 => expanded_size(&cfg, &d), _ => PANEL };
             let size = ((w * scale) as i32, (h * scale) as i32);
@@ -660,10 +696,10 @@ mod tests {
             a.begin(size.0, size.1, scale).unwrap(); draw(&a, 1.0); a.end().unwrap();
             let first = a.pixels().to_vec();
             for flip in [0.6, 0.2, 0.0] {
-                let r = a.redo(|| draw(&a, flip)).unwrap();
-                assert!(r[2] > 0 && r[3] > 0 && r[0] + r[2] <= size.0 && r[1] + r[3] <= size.1, "{r:?} {size:?}");
+                let parts = a.redo(|| draw(&a, flip));
+                assert!(!parts.is_empty() && parts.iter().all(|r| r[2] > 0 && r[3] > 0 && r[0] + r[2] <= size.0 && r[1] + r[3] <= size.1), "{parts:?} {size:?}");
                 b.begin(size.0, size.1, scale).unwrap(); draw(&b, flip); b.end().unwrap();
-                assert!(a.pixels() == b.pixels(), "{theme:?} {clear} {scale} {what} {flip}");
+                assert!(a.like(&b), "{theme:?} {clear} {scale} {what} {flip}");
             }
             assert!(first != a.pixels());
         } } } }

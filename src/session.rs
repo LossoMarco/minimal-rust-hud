@@ -5,7 +5,7 @@ use windows::Win32::{Foundation::{FILETIME, SYSTEMTIME}, Storage::FileSystem::Fi
 
 #[derive(Default)]
 pub struct History {
-    pub fps: VecDeque<f32>, pub gpu: VecDeque<f32>, pub cpu: VecDeque<f32>, pub ram: VecDeque<f32>,
+    pub fps: VecDeque<f32>, pub gpu: VecDeque<f32>, pub cpu: VecDeque<f32>, pub ram: VecDeque<f32>, pub watt: VecDeque<f32>, pub vram: VecDeque<f32>,
     /// Durata (ms) dei fotogrammi dell'ultimo secondo e, per ogni secondo dell'ultimo minuto, lo scatto peggiore da 0 a 1.
     pub beat: Vec<f32>, pub worst: VecDeque<f32>,
 }
@@ -25,7 +25,7 @@ impl History {
         self.beat = frames.to_vec();
     }
     pub fn push(&mut self, d: &Data) {
-        for (q, v) in [(&mut self.fps, d.fps), (&mut self.gpu, d.gpu_u), (&mut self.cpu, d.cpu_u), (&mut self.ram, d.ram)] {
+        for (q, v) in [(&mut self.fps, d.fps), (&mut self.gpu, d.gpu_u), (&mut self.cpu, d.cpu_u), (&mut self.ram, d.ram), (&mut self.watt, d.watt()), (&mut self.vram, d.vram)] {
             if q.len() == 60 { q.pop_front(); }
             q.push_back(v.unwrap_or(f32::NAN));
         }

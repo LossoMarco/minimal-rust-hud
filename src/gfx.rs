@@ -93,10 +93,16 @@ pub struct Gfx {
     /// Alone dietro al testo (colore, forza): tiene leggibili i numeri quando lo sfondo è trasparente.
     pub halo: Cell<(u32, f32)>,
     scale: f32,
-    /// Riquadro che contiene tutte le palette in movimento nell'ultimo disegno: sinistra, alto, destra, basso.
-    moving: Cell<Option<[f32; 4]>>,
+    /// Riquadri con le palette in movimento nell'ultimo disegno (sinistra, alto, destra, basso): quelle vicine stanno insieme.
+    moving: RefCell<Vec<[f32; 4]>>,
+    /// Il riquadro che si sta rifacendo e il suo angolo in pixel.
+    part: Cell<Option<[f32; 4]>>, from: Cell<(i32, i32)>,
     /// Durante l'animazione si salta tutto tranne le palette che cadono.
     mute: Cell<bool>,
+    /// Luminosità: 1 piena, 0 nero.
+    pub dim: Cell<f32>,
+    /// Disegno in miniatura: origine e scala.
+    view: Cell<(f32, f32, f32)>,
 }
 
 fn col(c: u32, a: f32) -> D2D1_COLOR_F {
@@ -115,7 +121,7 @@ impl Gfx {
             rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             let brush = rt.CreateSolidColorBrush(&col(0, 1.0), None)?;
             let dc = CreateCompatibleDC(None);
-            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)), scale: 1.0, moving: Cell::new(None), mute: Cell::new(false) })
+            Ok(Gfx { res: res.clone(), rt, brush, dc, bmp: HBITMAP::default(), stock: HGDIOBJ::default(), bits: std::ptr::null_mut(), w: 0, h: 0, halo: Cell::new((0, 0.0)), scale: 1.0, moving: Default::default(), part: Cell::new(None), from: Cell::new((0, 0)), mute: Cell::new(false), dim: Cell::new(1.0), view: Cell::new((0.0, 0.0, 1.0)) })
         }
     }
 
@@ -132,39 +138,78 @@ impl Gfx {
                 (self.bmp, self.bits, self.w, self.h) = (b, bits as _, w, h);
             }
             self.scale = scale;
-            self.moving.set(None);
-            self.start()?;
+            self.still();
+            self.start([0, 0, w, h])?;
             self.rt.Clear(Some(&col(0, 0.0)));
         }
         Ok(())
     }
-    fn start(&self) -> Result<()> {
+    /// Windows ricopia tutto il rettangolo a ogni disegno: più è piccolo, meno costa.
+    fn start(&self, [x, y, w, h]: [i32; 4]) -> Result<()> {
         unsafe {
-            self.rt.BindDC(self.dc, &RECT { left: 0, top: 0, right: self.w, bottom: self.h })?;
+            self.rt.BindDC(self.dc, &RECT { left: x, top: y, right: x + w, bottom: y + h })?;
+            self.from.set((x, y));
             self.rt.BeginDraw();
-            self.rt.SetTransform(&Matrix3x2 { m11: self.scale, m12: 0.0, m21: 0.0, m22: self.scale, m31: 0.0, m32: 0.0 });
+            self.rt.SetTransform(&self.matrix(0.0, 1.0));
         }
         Ok(())
     }
+    /// Dalle unità logiche ai pixel, schiacciando in verticale di `k` verso la linea `y`.
+    fn matrix(&self, y: f32, k: f32) -> Matrix3x2 {
+        let (s, (vx, vy, vk), (l, t)) = (self.scale, self.view.get(), self.from.get());
+        Matrix3x2 { m11: s * vk, m12: 0.0, m21: 0.0, m22: s * vk * k, m31: s * vx - l as f32, m32: s * (vy + vk * y * (1.0 - k)) - t as f32 }
+    }
+    /// Un disegno intero in miniatura, `k` volte più piccolo, dentro il rettangolo dato.
+    pub fn inset(&self, r: [f32; 4], k: f32, draw: impl FnOnce()) {
+        self.clip(r, || {
+            let dim = self.dim.get();
+            self.view.set((r[0], r[1], k));
+            unsafe { self.rt.SetTransform(&self.matrix(0.0, 1.0)); }
+            draw();
+            self.view.set((0.0, 0.0, 1.0));
+            self.dim.set(dim);
+            unsafe { self.rt.SetTransform(&self.matrix(0.0, 1.0)); }
+        });
+    }
     /// Rifà le sole palette in movimento sopra il disegno precedente: `draw` disegna tutto, il resto viene saltato.
-    /// Restituisce il riquadro cambiato, in pixel; `None` se non si muove niente.
-    pub fn redo(&self, draw: impl FnOnce()) -> Option<[i32; 4]> {
-        let [x0, y0, x1, y1] = self.moving.get()?;
-        if self.bits.is_null() { return None }
-        self.start().ok()?;
-        self.mute.set(true);
-        draw();
-        self.mute.set(false);
-        self.end().ok()?;
-        let s = self.scale;
-        let (l, t) = (((x0 * s).floor() as i32 - 1).max(0), ((y0 * s).floor() as i32 - 1).max(0));
-        Some([l, t, ((x1 * s).ceil() as i32 + 1).min(self.w) - l, ((y1 * s).ceil() as i32 + 1).min(self.h) - t])
+    /// Restituisce i riquadri cambiati, in pixel.
+    pub fn redo(&self, draw: impl Fn()) -> Vec<[i32; 4]> {
+        if self.bits.is_null() { return vec![] }
+        let (s, parts) = (self.scale, self.moving.borrow().clone());
+        parts.into_iter().filter_map(|p| {
+            let (l, t) = (((p[0] * s).floor() as i32 - 1).max(0), ((p[1] * s).floor() as i32 - 1).max(0));
+            let r = [l, t, ((p[2] * s).ceil() as i32 + 1).min(self.w) - l, ((p[3] * s).ceil() as i32 + 1).min(self.h) - t];
+            if r[2] <= 0 || r[3] <= 0 { return None }
+            self.part.set(Some(p));
+            self.mute.set(true);
+            let ok = self.start(r).map(|_| draw()).and_then(|_| self.end()).is_ok();
+            self.mute.set(false);
+            self.part.set(None);
+            ok.then_some(r)
+        }).collect()
+    }
+    /// Lo stesso disegno, a occhio: un testo a metà fra due pixel può arrotondare dall'altra parte, una paletta rimasta indietro no.
+    #[cfg(test)]
+    pub fn like(&self, o: &Gfx) -> bool {
+        let off = self.pixels().iter().zip(o.pixels()).map(|(a, b)| a.abs_diff(*b)).filter(|d| *d > 1).collect::<Vec<_>>();
+        off.len() * 1000 <= self.pixels().len() && off.iter().all(|d| *d < 16)
+    }
+    /// Un altro riquadro in movimento: si unisce a un altro quando conviene. Rifarne uno in più costa quanto ricopiare circa 200.000 pixel.
+    fn note(&self, mut r: [f32; 4]) {
+        let (mut all, s) = (self.moving.borrow_mut(), self.scale);
+        let area = |r: &[f32; 4]| (r[2] - r[0]) * (r[3] - r[1]) * s * s;
+        let join = |a: &[f32; 4], b: &[f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+        // Unendosi può raggiungerne un altro: si continua finché serve. Mai più di otto.
+        while let Some(i) = all.iter().position(|a| area(&join(a, &r)) <= area(a) + area(&r) + 2e5).or((all.len() >= 8).then_some(0)) { r = join(&all.swap_remove(i), &r) }
+        all.push(r);
     }
     /// Una paletta che cambia: `under` è lo sfondo dietro (colore, opacità), da rifare prima di ogni fotogramma dell'animazione.
     pub fn live(&self, r: [f32; 4], under: (u32, f32), draw: impl FnOnce()) {
-        let m = self.moving.get().unwrap_or([f32::MAX, f32::MAX, 0.0, 0.0]);
-        self.moving.set(Some([m[0].min(r[0]), m[1].min(r[1]), m[2].max(r[0] + r[2]), m[3].max(r[1] + r[3])]));
-        if !self.mute.get() { return draw() }
+        let (x, y, k) = self.view.get();
+        let at = [x + k * r[0], y + k * r[1], x + k * (r[0] + r[2]), y + k * (r[1] + r[3])];
+        if !self.mute.get() { self.note(at); return draw() }
+        // Sta in un altro riquadro: ci pensa il giro di quello.
+        if self.part.get().is_some_and(|p| at[0] < p[0] || at[1] < p[1] || at[2] > p[2] || at[3] > p[3]) { return }
         self.mute.set(false);
         self.clip(r, || { unsafe { self.rt.Clear(Some(&col(0, 0.0))) } self.rect_a(r[0], r[1], r[2], r[3], under.0, under.1); draw() });
         self.mute.set(true);
@@ -172,15 +217,20 @@ impl Gfx {
     /// Vero mentre si rifanno solo le palette in movimento: ciò che sta fermo si può non preparare nemmeno.
     pub fn redoing(&self) -> bool { self.mute.get() }
     /// Nell'ultimo disegno c'è qualche paletta che cambia; `still` le considera ferme.
-    pub fn moves(&self) -> bool { self.moving.get().is_some() }
-    pub fn still(&self) { self.moving.set(None) }
+    pub fn moves(&self) -> bool { !self.moving.borrow().is_empty() }
+    pub fn still(&self) { self.moving.borrow_mut().clear() }
     pub fn end(&self) -> Result<()> { unsafe { self.rt.EndDraw(None, None)?; let _ = GdiFlush(); } Ok(()) }
     pub fn pixels(&self) -> &[u8] {
         if self.bits.is_null() { return &[] }
         unsafe { std::slice::from_raw_parts(self.bits, (self.w * self.h * 4) as usize) }
     }
 
-    fn b(&self, c: u32, a: f32) -> &ID2D1SolidColorBrush { unsafe { self.brush.SetColor(&col(c, a)) }; &self.brush }
+    fn b(&self, c: u32, a: f32) -> &ID2D1SolidColorBrush {
+        let (mut c, k) = (col(c, a), self.dim.get());
+        (c.r, c.g, c.b) = (c.r * k, c.g * k, c.b * k);
+        unsafe { self.brush.SetColor(&c) };
+        &self.brush
+    }
 
     /// Rettangolo a bordi netti: tessere vicine combaciano anche con lo zoom di Windows al 125%.
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: u32) { self.rect_a(x, y, w, h, c, 1.0) }
@@ -205,11 +255,9 @@ impl Gfx {
     }
     /// Disegna schiacciato in verticale di `k` verso la linea `y`: è una paletta che ruota sul perno.
     pub fn squash(&self, y: f32, k: f32, draw: impl FnOnce()) {
-        let s = self.scale;
-        let m = |k: f32| Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s * k, m31: 0.0, m32: s * y * (1.0 - k) };
-        unsafe { self.rt.SetTransform(&m(k)); }
+        unsafe { self.rt.SetTransform(&self.matrix(y, k)); }
         draw();
-        unsafe { self.rt.SetTransform(&m(1.0)); }
+        unsafe { self.rt.SetTransform(&self.matrix(0.0, 1.0)); }
     }
     pub fn outline(&self, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32, a: f32, sw: f32) {
         if self.mute.get() { return }
