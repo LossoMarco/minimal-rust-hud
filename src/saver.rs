@@ -1,7 +1,7 @@
 //! Salvaschermo: sei stili, due per tema, con i colori scelti dall'utente. Qui il disegno; quando parte e si chiude è in `idle.rs`.
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
-use crate::lang::{decimal, tr, K};
+use crate::lang::{tr, K};
 use crate::sensors::Data;
 use crate::session::History;
 use crate::ui::*;
@@ -19,8 +19,8 @@ pub struct Scene<'a> {
     /// Millisecondi dallo scatto del secondo; oltre `span` è tutto fermo.
     pub ms: f32,
 }
-/// Un valore in basso: colore, nome, uso, temperatura (o l'uso, se manca), dettagli lunghi e corti, frazione, andamento.
-struct Val<'a> { comp: usize, c: u32, name: &'static str, load: String, heat: String, long: Vec<String>, short: Vec<String>, frac: f32, q: &'a VecDeque<f32>, hi: f32 }
+/// Un valore in basso: colore, nome, uso, temperatura (o l'uso, se manca), dettagli lunghi e corti, frequenza, frazione, andamento.
+struct Val<'a> { comp: usize, c: u32, name: &'static str, load: String, heat: String, long: Vec<String>, short: Vec<String>, clock: Option<String>, frac: f32, q: &'a VecDeque<f32>, hi: f32 }
 
 /// Un PC a riposo usa poco: la scala si stringe attorno ai valori, senza ingigantire le briciole.
 fn top(q: &VecDeque<f32>, floor: f32, most: f32) -> f32 { (q.iter().copied().filter(|x| !x.is_nan()).fold(0.0, f32::max) * 1.9).clamp(floor, most) }
@@ -30,19 +30,19 @@ fn values<'a>(s: &'a Scene, p: &Palette) -> Vec<Val<'a>> {
     let of = |x: Option<f32>| with(x, " GB").map(|x| format!("{} {x}", tr(K::Of)));
     let pct = |a, b| with(ratio(a, b).map(|x| x * 100.0), "%");
     let part = |a, b| ratio(a, b).unwrap_or(0.0).clamp(0.0, 1.0);
-    let (gu, cu, mhz) = (with(d.gpu_u, "%"), with(d.cpu_u, "%"), with(d.cpu_ghz.map(|x| x * 1000.0), " MHz"));
+    let (gu, cu) = (with(d.gpu_u, "%"), with(d.cpu_u, "%"));
     // Senza la temperatura il numero grande è già la percentuale: sotto non si ripete.
-    let (gs, cs) = (gu.clone().filter(|_| d.gpu_t.is_some()), if d.cpu_t.is_some() { cu.clone() } else { mhz.clone() });
+    let (gs, cs) = (gu.clone().filter(|_| d.gpu_t.is_some()), cu.clone().filter(|_| d.cpu_t.is_some()));
     // La memoria video sta tra i dettagli della GPU, finché non ha un posto suo.
-    let more = if s.cfg.saver.values[4] { with(d.gpu_mhz, " MHz") } else { d.vram.map(|x| decimal(format!("{x:.1}")) + " GB") };
+    let more = with(d.vram.filter(|_| !s.cfg.saver.values[4]), " GB");
     let both = some(vec![with(d.gpu_w, " W").map(|x| format!("GPU {x}")), with(d.cpu_w, " W").map(|x| format!("CPU {x}"))]);
     let all = [
-        Val { comp: GPU, c: p[GPU], name: "GPU", load: dash(gu.clone()), heat: dash(with(d.gpu_t, "°").or(gu)), long: some(vec![with(d.gpu_t, "°"), with(d.gpu_w, " W"), more]), short: some(vec![gs, with(d.gpu_w, " W")]), frac: part(d.gpu_u, Some(100.0)), q: &h.gpu, hi: top(&h.gpu, 16.0, 104.0) },
-        Val { comp: CPU, c: p[CPU], name: "CPU", load: dash(cu.clone()), heat: dash(with(d.cpu_t, "°").or(cu)), long: some(vec![with(d.cpu_t, "°"), with(d.cpu_w, " W"), mhz]), short: some(vec![cs, with(d.cpu_w, " W")]), frac: part(d.cpu_u, Some(100.0)), q: &h.cpu, hi: top(&h.cpu, 24.0, 104.0) },
-        Val { comp: RAM, c: p[RAM], name: "RAM", load: n1(d.ram), heat: n1(d.ram), long: some(vec![of(d.ram_tot)]), short: some(vec![pct(d.ram, d.ram_tot), of(d.ram_tot)]), frac: part(d.ram, d.ram_tot), q: &h.ram, hi: d.ram_tot.unwrap_or(32.0) },
-        Val { comp: WATT, c: p[WATT], name: "Watt", load: n0(d.watt()), heat: n0(d.watt()), long: both.clone(), short: both, frac: part(d.watt(), Some(400.0)), q: &h.watt, hi: top(&h.watt, 60.0, 2000.0) },
+        Val { comp: GPU, c: p[GPU], name: "GPU", load: dash(gu.clone()), heat: dash(with(d.gpu_t, "°").or(gu)), long: some(vec![with(d.gpu_t, "°"), with(d.gpu_w, " W"), more]), short: some(vec![gs, with(d.gpu_w, " W")]), clock: with(d.gpu_mhz, " MHz"), frac: part(d.gpu_u, Some(100.0)), q: &h.gpu, hi: top(&h.gpu, 16.0, 104.0) },
+        Val { comp: CPU, c: p[CPU], name: "CPU", load: dash(cu.clone()), heat: dash(with(d.cpu_t, "°").or(cu)), long: some(vec![with(d.cpu_t, "°"), with(d.cpu_w, " W")]), short: some(vec![cs, with(d.cpu_w, " W")]), clock: ghz(d, " GHz"), frac: part(d.cpu_u, Some(100.0)), q: &h.cpu, hi: top(&h.cpu, 24.0, 104.0) },
+        Val { comp: RAM, c: p[RAM], name: "RAM", load: n1(d.ram), heat: n1(d.ram), long: some(vec![of(d.ram_tot)]), short: some(vec![pct(d.ram, d.ram_tot), of(d.ram_tot)]), clock: with(d.ram_mhz, " MHz"), frac: part(d.ram, d.ram_tot), q: &h.ram, hi: d.ram_tot.unwrap_or(32.0) },
+        Val { comp: WATT, c: p[WATT], name: "Watt", load: n0(d.watt()), heat: n0(d.watt()), long: both.clone(), short: both, clock: None, frac: part(d.watt(), Some(400.0)), q: &h.watt, hi: top(&h.watt, 60.0, 2000.0) },
         // La memoria video è della GPU: la sua tinta, un po' più chiara o più scura.
-        Val { comp: GPU, c: if ink(p[GPU]) == 0x111111 { mix(p[GPU], 0xffffff, 0.36) } else { mix(p[GPU], 0, 0.3) }, name: "VRAM", load: n1(d.vram), heat: n1(d.vram), long: some(vec![of(d.vram_tot)]), short: some(vec![pct(d.vram, d.vram_tot), of(d.vram_tot)]), frac: part(d.vram, d.vram_tot), q: &h.vram, hi: d.vram_tot.unwrap_or(12.0) },
+        Val { comp: GPU, c: if ink(p[GPU]) == 0x111111 { mix(p[GPU], 0xffffff, 0.36) } else { mix(p[GPU], 0, 0.3) }, name: "VRAM", load: n1(d.vram), heat: n1(d.vram), long: some(vec![of(d.vram_tot)]), short: some(vec![pct(d.vram, d.vram_tot), of(d.vram_tot)]), clock: None, frac: part(d.vram, d.vram_tot), q: &h.vram, hi: d.vram_tot.unwrap_or(12.0) },
     ];
     all.into_iter().enumerate().filter(|x| s.cfg.saver.values[x.0]).map(|x| x.1).collect()
 }
@@ -55,6 +55,18 @@ fn drift(t: &SYSTEMTIME, a: usize, b: usize) -> (f32, f32) { (sway(minute(t), a)
 /// Accelera e rallenta.
 fn ease(t: f32) -> f32 { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
+impl Val<'_> {
+    /// I dettagli con la frequenza: dopo i gradi e i watt, prima della memoria video.
+    fn all(&self) -> Vec<String> { let mut v = self.long.clone(); if let Some(c) = &self.clock { v.insert(v.len().min(if self.comp == RAM { 1 } else { 2 }), c.clone()) } v }
+    /// Nome e, accanto, la frequenza. Insieme non passano `w`.
+    fn head(&self, g: &Gfx, x: f32, y: f32, w: f32, size: f32, [t, soft]: [u32; 2]) {
+        let c = self.clock.as_deref().unwrap_or_default();
+        let (a, b) = (g.width(self.name, Font::FBold, size), g.width(c, Font::FMed, size * 0.86));
+        let k = ((w - 8.0) / (a + b)).min(1.0);
+        let n = g.text(self.name, x, y, Font::FBold, size * if c.is_empty() { 1.0 } else { k }, t, 1.0, Al::L);
+        if !c.is_empty() { g.text(c, x + n + 8.0, y, Font::FMed, size * 0.86 * k, soft, 1.0, Al::L); }
+    }
+}
 impl Scene<'_> {
     fn flip(&self, wait: f32) -> f32 { (1.0 - (self.ms - wait) / FALL).clamp(0.0, 1.0) }
     fn new_minute(&self) -> bool { minute(&self.d.time) != minute(&self.old.time) && self.ms < f32::MAX }
@@ -114,7 +126,7 @@ fn bands(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         g.clip([x, top, cw, ch], || g.curve(&points(&q, 60, x, h - 110.0, cw, 110.0, 0.0, b.hi), h + 4.0, (t, 3.0), Some((shade(b.c), 1.0))));
         fit(g, b.name, x + 24.0, top + 55.0, cw - 44.0, Font::Bold, 20.0, t, Al::L);
         fit(g, &b.load, x + 21.0, top + 125.0, cw - 44.0, Font::Wide, 72.0, t, Al::L);
-        fit(g, &b.long.join("  "), x + 24.0, top + 157.0, cw - 44.0, Font::Bold, 18.0, t, Al::L);
+        fit(g, &b.all().join("  "), x + 24.0, top + 157.0, cw - 44.0, Font::Bold, 18.0, t, Al::L);
     };
     let (m, turn) = (minute(&s.d.time), n > 1 && s.new_minute());
     for i in 0..n {
@@ -137,7 +149,7 @@ fn ribbon(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     if g.redoing() { return }
     let tw = w / n.max(1) as f32;
     // I numeri grandi hanno tutti la stessa misura, quella del più lungo.
-    let side = |b: &Val| b.short.iter().map(|l| g.width(l, Font::Bold, 18.0)).fold(0.0, f32::max);
+    let side = |b: &Val| b.short.iter().chain(&b.clock).map(|l| g.width(l, Font::Bold, 18.0)).fold(0.0, f32::max);
     let size = v.iter().map(|b| 76.0 * ((tw - 58.0 - side(b)) / g.width(&b.heat, Font::Wide, 76.0).max(1.0)).min(1.0)).fold(76.0, f32::min);
     for (i, b) in v.iter().enumerate() {
         let (x0, x1, t) = ((tw * i as f32).round(), (tw * (i + 1) as f32).round(), ink(b.c));
@@ -145,7 +157,7 @@ fn ribbon(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         g.rect(x0, top, full, th, b.c);
         g.rect(x0 + full, top, x1 - x0 - full, th, tint(b.c));
         g.text(b.name, x0 + 24.0, top + 46.0, Font::Bold, 24.0, t, 1.0, Al::L);
-        for (k, l) in b.short.iter().rev().enumerate() { g.text(l, x0 + 24.0, h - 32.0 - 24.0 * k as f32, Font::Bold, 18.0, t, 1.0, Al::L); }
+        for (k, l) in b.short.iter().chain(&b.clock).rev().enumerate() { g.text(l, x0 + 24.0, h - 32.0 - 24.0 * k as f32, Font::Bold, 18.0, t, 1.0, Al::L); }
         g.text(&b.heat, x1 - 20.0, h - 32.0, Font::Wide, size, t, 1.0, Al::R);
     }
 }
@@ -203,7 +215,7 @@ fn dial(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         } else {
             g.ring(x + 48.0, y0 + 68.0, 42.0, 9.0, b.frac, b.c, t);
             fit(g, &b.heat, x + 49.0, y0 + 77.5, 66.0, Font::FBold, 27.0, t, Al::C);
-            g.text(b.name, x + 114.0, y0 + 62.0, Font::FBold, 23.0, t, 1.0, Al::L);
+            b.head(g, x + 114.0, y0 + 62.0, tw, 23.0, [t, mix(back, t, 0.85)]);
             fit(g, &b.short.join(", "), x + 114.0, y0 + 89.0, tw, Font::FMed, 19.0, mix(back, t, 0.85), Al::L);
         }
         x += slot(b, tw) + gap;
@@ -255,7 +267,7 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
             g.rrect(px, py, pw, 92.0, 46.0, bg, 1.0);
             let used = fit(g, &b.heat, px + pw - 30.0, py + 61.0, pw * 0.42, Font::FBold, 44.0, legible(b.c, [bg; 2]), Al::R);
             let det = if b.comp == WATT { "GPU+CPU".into() } else { b.short.join(", ") };
-            g.text(b.name, px + 30.0, py + 41.0, Font::FBold, 21.0, t, 1.0, Al::L);
+            b.head(g, px + 30.0, py + 41.0, pw - 60.0 - used - 12.0, 21.0, [t, mix(bg, t, 0.88)]);
             fit(g, &det, px + 30.0, py + 66.0, pw - 60.0 - used - 12.0, Font::FMed, 18.0, mix(bg, t, 0.88), Al::L);
         }
     };
@@ -283,7 +295,7 @@ fn board(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     let was = values_old(s, p);
     for (i, r) in v.iter().enumerate() {
         let (l, y) = (solari(p, solid, r.comp, 0, bg), y0 + head + 262.0 + 36.0 + step * i as f32);
-        let parts = |r: &Val| [left(&r.name.to_uppercase(), 4), right(&r.load, 5), left(&r.long.join(" ").to_uppercase().replace(" W", "W").replace(" GB", "GB").replace(" MHZ", "MHZ"), cells)];
+        let parts = |r: &Val| [left(&r.name.to_uppercase(), 4), right(&r.load, 5), left(&pack(&r.all().iter().map(|s| { let s = s.to_uppercase(); [" W", " GB", " MHZ", " GHZ"].iter().fold(s, |s, u| s.replace(u, u.trim_start())) }).collect::<Vec<_>>(), cells), cells)];
         for ((new, old), x) in parts(r).iter().zip(parts(&was[i]).iter()).zip([x0, x0 + a + gap, x0 + a + b + gap * 2.0]) { row(g, &l, s.flip(0.0), new, old, x, y, rh); }
     }
 }
@@ -341,6 +353,7 @@ fn wall(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         let text = |b: &Val| right(&if b.comp == WATT && b.heat.len() < 4 { format!("{}W", b.heat) } else { b.heat.clone() }, 4);
         row(g, &solari(p, s.cfg.solid, b.comp, 0, bg), s.flip(0.0), &text(b), &text(&old[i]), x, h - 174.0 + (92.0 - fh), fh);
         fit(g, &if b.comp == WATT { b.short.join(", ") } else { [b.name.to_string()].into_iter().chain(b.short.iter().cloned()).collect::<Vec<_>>().join(", ") }, x, h - 50.0, cw.max(200.0), Font::Bold, 21.0, t, Al::L);
+        if let Some(c) = &b.clock { g.text(c, x, h - 23.0, Font::Bold, 21.0, t, 1.0, Al::L); }
     }
 }
 

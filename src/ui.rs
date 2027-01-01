@@ -106,6 +106,10 @@ pub fn n0(v: Option<f32>) -> String { v.map(|x| format!("{x:.0}")).unwrap_or("�
 /// Con un decimale: solo per il dato principale di RAM e VRAM.
 pub fn n1(v: Option<f32>) -> String { v.map(|x| decimal(format!("{x:.1}"))).unwrap_or("–".into()) }
 pub fn with(v: Option<f32>, unit: &str) -> Option<String> { v.map(|x| format!("{x:.0}{unit}")) }
+/// Frequenze: GHz con due decimali per la CPU, MHz per GPU e RAM.
+pub fn ghz(d: &Data, unit: &str) -> Option<String> { d.cpu_ghz.map(|x| decimal(format!("{x:.2}")) + unit) }
+/// Le voci che entrano in `n` caratteri: quelle in fondo che non ci stanno si tralasciano intere.
+pub fn pack(v: &[String], n: usize) -> String { (0..=v.len()).rev().map(|k| v[..k].join(" ")).find(|s| s.chars().count() <= n).unwrap_or_default() }
 pub fn ratio(a: Option<f32>, b: Option<f32>) -> Option<f32> { Some(a? / b?) }
 pub fn some(x: Vec<Option<String>>) -> Vec<String> { x.into_iter().flatten().collect() }
 pub fn dur(s: u32) -> String {
@@ -274,6 +278,7 @@ fn items(cfg: &Config, d: &Data) -> Vec<Item> {
     let all = [
         it("FPS", n0(d.fps), None, FPS), it("GPU", deg(d.gpu_t), g, GPU), it("GPU", pct(d.gpu_u), g, GPU), it("VRAM", n1(d.vram), ratio(d.vram, d.vram_tot), GPU), it("CPU", deg(d.cpu_t), c, CPU),
         it("CPU", pct(d.cpu_u), c, CPU), it("RAM", n1(d.ram), ratio(d.ram, d.ram_tot), RAM), it("Watt", n0(d.watt()), None, WATT), it("", clock_text(d, false)[0].clone(), None, CLOCK), it("Ping", n0(d.ping), None, NET),
+        it("GPU", n0(d.gpu_mhz), None, GPU), it("CPU", ghz(d, "").unwrap_or("–".into()), None, CPU), it("RAM", n0(d.ram_mhz), None, RAM),
     ];
     let hot = d.alert.map(|i| [1, 4, 3, 6, 0, PING][i]);
     // Un dato con un avviso si mostra anche se è nascosto, per il tempo dell'avviso.
@@ -281,10 +286,12 @@ fn items(cfg: &Config, d: &Data) -> Vec<Item> {
         x.id = i;
         if hot == Some(i) { x.alert = true; x.label = alert_text(d).unwrap_or(x.label); if i == PING { x.val = pct(d.loss) } }
         else if let (true, Some((lo, hi))) = (cfg.show_mm(), d.mm.get(i).copied().flatten()) { x.mm = format!("{lo:.0}/{hi:.0}") }
+        // Le frequenze hanno l'unità al posto di minimo e massimo.
+        if i >= CLOCKS { x.mm = if i == CLOCKS + 1 { "GHz" } else { "MHz" }.into() }
         x
     }).collect();
-    // L'orologio chiude sempre la fila.
-    v.sort_by_key(|i| i.comp == CLOCK);
+    // Ogni frequenza accanto al suo componente; l'orologio chiude sempre la fila.
+    v.sort_by_key(|i| [0, 1, 2, 4, 5, 6, 8, 10, 12, 11, 3, 7, 9][i.id]);
     v
 }
 /// Cambia solo quando cambia qualcosa di visibile: se è uguale non si ridisegna.
@@ -298,7 +305,7 @@ const TH: f32 = 48.0;
 /// Altezza delle palette nella HUD compatta.
 const FH: f32 = 36.0;
 /// Numeri accanto a cui sta l'unità, invece dell'anello.
-fn unit(i: &Item) -> Option<&'static str> { match i.id { 0 => Some("fps"), 7 => Some("W"), PING => Some("ms"), _ => None }.map(|u| if i.alert { i.label } else { u }) }
+fn unit(i: &Item) -> Option<&'static str> { match i.id { 0 => Some("fps"), 7 => Some("W"), PING => Some("ms"), CLOCKS.. => Some(i.label), _ => None }.map(|u| if i.alert { i.label } else { u }) }
 fn pill_w(g: &Gfx, i: &Item) -> f32 {
     let mm = g.width(&i.mm, Font::FMed, 13.0);
     match unit(i) {
@@ -308,7 +315,7 @@ fn pill_w(g: &Gfx, i: &Item) -> f32 {
     }
 }
 /// Palette per ogni dato: sempre le stesse, così la HUD non cambia larghezza quando un numero perde una cifra.
-fn cells(i: &Item) -> usize { [3, 3, 4, 4, 3, 4, 4, 3, 5, 3][i.id].max(i.val.chars().count()) }
+fn cells(i: &Item) -> usize { [3, 3, 4, 4, 3, 4, 4, 3, 5, 3, 4, 4, 4][i.id].max(i.val.chars().count()) }
 fn solari_w(g: &Gfx, i: &Item) -> f32 {
     if i.comp == CLOCK { return flaps_w(false, FH) }
     row_w(cells(i), FH) + 8.0 + g.width(i.label, Font::Bold, 15.0).max(g.width(&i.mm, Font::Bold, 13.0))
@@ -353,9 +360,11 @@ pub fn compact(g: &Gfx, cfg: &Config, d: &Data, old: &Data) {
                 let (t, halo) = face(c, cfg.clear);
                 g.halo.set(halo);
                 let vw = g.text(&i.val, x + tw - 12.0, y + 33.0, Font::Wide, 25.0, t, 1.0, Al::R);
-                let lw = g.text(i.label, x + 12.0, y + 29.5, Font::Bold, 15.0 * ((tw - 32.0 - vw) / g.width(i.label, Font::Bold, 15.0).max(1.0)).min(1.0), t, 1.0, Al::L);
+                let two = i.id >= CLOCKS;
+                let lw = g.text(i.label, x + 12.0, y + if two { 22.0 } else { 29.5 }, Font::Bold, 15.0 * ((tw - 32.0 - vw) / g.width(i.label, Font::Bold, 15.0).max(1.0)).min(1.0), t, 1.0, Al::L);
                 if i.alert { g.rect(x, y + TH - 5.0, tw, 5.0, t) }
-                if !i.mm.is_empty() {
+                if two { g.text(&i.mm, x + 12.0, y + 38.0, Font::Bold, 13.0, t, 1.0, Al::L); }
+                else if !i.mm.is_empty() {
                     // Accanto al numero; se i valori sono lunghi si stringe invece di toccare l'etichetta.
                     let (w, room) = (g.width(&i.mm, Font::Bold, 13.0), tw - 24.0 - lw - vw - 16.0);
                     g.text(&i.mm, x + tw - 12.0 - vw - 8.0, y + 33.0, Font::Bold, 13.0 * (room / w).min(1.0), t, 1.0, Al::R);
@@ -436,9 +445,9 @@ pub fn blocks<'a>(v: &'a View) -> [Block<'a>; 4] {
     let lost = d.loss.filter(|x| *x >= 0.5);
     let mut b = [
         Block { title: "FPS".into(), big: n0(d.fps), det: some(vec![with(d.low, "").map(|x| format!("{} {x}", tr(K::Low))), with(d.fps.map(|f| 1000.0 / f), " ms"), with(d.ping, " ms").map(|x| format!("Ping {x}")), with(lost, "%").map(|x| format!("{} {x}", tr(K::Lost)))]), comp: FPS, q: &v.hist.fps, range: fps_range(v.hist.fps.iter().copied()), alert: false },
-        Block { title: d.gpu_name.clone(), big: with(d.gpu_u, "%").unwrap_or("–".into()), det: some(vec![with(d.gpu_t, "°"), with(d.gpu_w, " W"), with(d.vram, " GB")]), comp: GPU, q: &v.hist.gpu, range: (0.0, 104.0), alert: false },
-        Block { title: d.cpu_name.clone(), big: with(d.cpu_u, "%").unwrap_or("–".into()), det: some(vec![with(d.cpu_t, "°"), with(d.cpu_w, " W"), with(d.cpu_ghz.map(|x| x * 1000.0), " MHz")]), comp: CPU, q: &v.hist.cpu, range: (0.0, 104.0), alert: false },
-        Block { title: "RAM".into(), big: n1(d.ram), det: some(vec![with(d.ram_tot, " GB").map(|x| format!("{} {x}", tr(K::Of)))]), comp: RAM, q: &v.hist.ram, range: (0.0, d.ram_tot.unwrap_or(32.0)), alert: false },
+        Block { title: d.gpu_name.clone(), big: with(d.gpu_u, "%").unwrap_or("–".into()), det: some(vec![with(d.gpu_t, "°"), with(d.gpu_w, " W"), with(d.gpu_mhz, " MHz"), with(d.vram, " GB")]), comp: GPU, q: &v.hist.gpu, range: (0.0, 104.0), alert: false },
+        Block { title: d.cpu_name.clone(), big: with(d.cpu_u, "%").unwrap_or("–".into()), det: some(vec![with(d.cpu_t, "°"), with(d.cpu_w, " W"), ghz(d, " GHz")]), comp: CPU, q: &v.hist.cpu, range: (0.0, 104.0), alert: false },
+        Block { title: "RAM".into(), big: n1(d.ram), det: some(vec![with(d.ram_tot, " GB").map(|x| format!("{} {x}", tr(K::Of))), with(d.ram_mhz, " MHz")]), comp: RAM, q: &v.hist.ram, range: (0.0, d.ram_tot.unwrap_or(32.0)), alert: false },
     ];
     // I pacchetti persi stanno insieme agli FPS.
     if let (Some(c), Some(s)) = (alert_comp(d).map(|c| if c == NET { FPS } else { c }), alert_full(d)) { for b in b.iter_mut().filter(|b| b.comp == c) { b.title = s.clone(); b.alert = true } }
@@ -481,9 +490,9 @@ pub fn rings(v: &View) -> [(usize, String, f32, Vec<String>); 3] {
     let d = v.d;
     let ring = |t: Option<f32>, u: Option<f32>| with(t, "°").or(with(u, "%")).unwrap_or("–".into());
     [
-        (GPU, ring(d.gpu_t, d.gpu_u), d.gpu_u.unwrap_or(0.0) / 100.0, some(vec![Some(format!("GPU {}", with(d.gpu_u, "%").unwrap_or_default())), with(d.gpu_w, " W"), with(d.vram, " GB")])),
-        (CPU, ring(d.cpu_t, d.cpu_u), d.cpu_u.unwrap_or(0.0) / 100.0, some(vec![Some(format!("CPU {}", with(d.cpu_u, "%").unwrap_or_default())), with(d.cpu_w, " W"), with(d.cpu_ghz.map(|x| x * 1000.0), " MHz")])),
-        (RAM, n1(d.ram), ratio(d.ram, d.ram_tot).unwrap_or(0.0), some(vec![with(ratio(d.ram, d.ram_tot).map(|x| x * 100.0), "%").map(|x| format!("RAM {x}")), with(d.ram_tot, " GB").map(|x| format!("{} {x}", tr(K::Of)))])),
+        (GPU, ring(d.gpu_t, d.gpu_u), d.gpu_u.unwrap_or(0.0) / 100.0, some(vec![Some(format!("GPU {}", with(d.gpu_u, "%").unwrap_or_default())), with(d.gpu_w, " W"), with(d.gpu_mhz, " MHz"), with(d.vram, " GB")])),
+        (CPU, ring(d.cpu_t, d.cpu_u), d.cpu_u.unwrap_or(0.0) / 100.0, some(vec![Some(format!("CPU {}", with(d.cpu_u, "%").unwrap_or_default())), with(d.cpu_w, " W"), ghz(d, " GHz")])),
+        (RAM, n1(d.ram), ratio(d.ram, d.ram_tot).unwrap_or(0.0), some(vec![with(ratio(d.ram, d.ram_tot).map(|x| x * 100.0), "%").map(|x| format!("RAM {x}")), with(d.ram_tot, " GB").map(|x| format!("{} {x}", tr(K::Of))), with(d.ram_mhz, " MHz")])),
     ]
 }
 
@@ -492,12 +501,12 @@ pub fn rings(v: &View) -> [(usize, String, f32, Vec<String>); 3] {
 type Line = (usize, String, String, String);
 fn lines(cfg: &Config, d: &Data) -> Vec<Line> {
     let up = |s: &str| s.to_uppercase();
-    let join = |v: Vec<Option<String>>| some(v).join(" ");
+    let join = |v: Vec<Option<String>>| pack(&some(v), BOARD[2]);
     let mut l = vec![
         (FPS, "FPS".into(), n0(d.fps), join(vec![with(d.low, "").map(|x| format!("{} {x}", up(tr(K::Low)))), with(d.fps.map(|f| 1000.0 / f), "MS")])),
-        (GPU, "GPU".into(), with(d.gpu_u, "%").unwrap_or("–".into()), join(vec![with(d.gpu_t, "°"), with(d.gpu_w, "W"), d.vram.map(|x| decimal(format!("{x:.1}")) + "GB")])),
-        (CPU, "CPU".into(), with(d.cpu_u, "%").unwrap_or("–".into()), join(vec![with(d.cpu_t, "°"), with(d.cpu_w, "W"), with(d.cpu_ghz.map(|x| x * 1000.0), "MHZ")])),
-        (RAM, "RAM".into(), n1(d.ram), join(vec![with(d.ram_tot, "GB").map(|x| format!("{} {x}", up(tr(K::Of))))])),
+        (GPU, "GPU".into(), with(d.gpu_u, "%").unwrap_or("–".into()), join(vec![with(d.gpu_t, "°"), with(d.gpu_w, "W"), with(d.gpu_mhz, "MHZ"), with(d.vram, "GB")])),
+        (CPU, "CPU".into(), with(d.cpu_u, "%").unwrap_or("–".into()), join(vec![with(d.cpu_t, "°"), with(d.cpu_w, "W"), ghz(d, "GHZ")])),
+        (RAM, "RAM".into(), n1(d.ram), join(vec![with(d.ram_tot, "GB").map(|x| format!("{} {x}", up(tr(K::Of)))), with(d.ram_mhz, "MHZ")])),
     ];
     if d.ping.is_some() || alert_comp(d) == Some(NET) { l.push((NET, "PING".into(), n0(d.ping), join(vec![with(d.loss, "%").map(|x| format!("{} {x}", up(tr(K::Lost))))]))) }
     if cfg.show[TIME] {
@@ -511,7 +520,7 @@ fn lines(cfg: &Config, d: &Data) -> Vec<Line> {
     l
 }
 /// Palette di etichetta, valore e dettagli.
-const BOARD: [usize; 3] = [4, 5, 18];
+const BOARD: [usize; 3] = [4, 5, 21];
 fn board_parts(h: f32) -> (f32, f32, f32) { let vh = (h * 1.4).round(); (vh, row_w(BOARD[0], h) + (h * 0.6).round(), row_w(BOARD[1], vh) + (h * 0.6).round()) }
 pub fn board_w(h: f32) -> f32 { let (_, a, b) = board_parts(h); a + b + row_w(BOARD[2], h) }
 fn board_step(h: f32) -> f32 { (h * 1.4).round() + (h * 0.3).round() }
@@ -620,7 +629,7 @@ pub fn expanded(g: &Gfx, v: &View) {
             let mut x = 610.0;
             // Dal più importante: quelli che non ci stanno si tralasciano.
             let lost = with(v.d.loss, "%").filter(|_| warn == Some(NET)).map(|x| format!("{} {x}", tr(K::Lost)));
-            for (l, s) in [(tr(K::Low), with(v.d.low, "")), (lost.as_deref().unwrap_or("Ping"), with(v.d.ping, " ms")), (tr(K::Frame), with(v.d.fps.map(|f| 1000.0 / f), " ms")), ("GPU", with(v.d.gpu_mhz, " MHz"))] {
+            for (l, s) in [(tr(K::Low), with(v.d.low, "")), (lost.as_deref().unwrap_or("Ping"), with(v.d.ping, " ms")), (tr(K::Frame), with(v.d.fps.map(|f| 1000.0 / f), " ms"))] {
                 let Some(s) = s else { continue };
                 let w = g.width(&s, Font::FBold, 22.0).max(g.width(l, Font::FMed, 14.0));
                 if x - w < used + 16.0 { break }
@@ -707,7 +716,7 @@ mod tests {
     /// L'avviso compare anche se il suo dato è nascosto, e sparisce senza lasciare traccia.
     #[test]
     fn avviso_nella_compatta() {
-        let cfg = Config { show: [true, false, false, false, false, false, false, false, false, true], ..Default::default() };
+        let cfg = Config { show: std::array::from_fn(|i| i == 0 || i == PING), ..Default::default() };
         let d = Data { fps: Some(90.0), vram: Some(11.7), loss: Some(6.0), ..Default::default() };
         let ids = |alert| items(&cfg, &Data { alert, ..d.clone() }).iter().map(|i| (i.id, i.val.clone(), i.alert)).collect::<Vec<_>>();
         assert_eq!(ids(None), [(0, "90".to_string(), false)]);
@@ -715,6 +724,18 @@ mod tests {
         assert_eq!(ids(Some(5))[1], (PING, "6%".to_string(), true));
         assert_eq!(ids(Some(4)), [(0, "90".to_string(), true)]);
         assert!(compact_key(&cfg, &d) != compact_key(&cfg, &Data { alert: Some(4), ..d.clone() }));
+    }
+    /// Le frequenze stanno accanto al loro componente, con l'unità; nel tabellone una voce che non ci sta si toglie intera.
+    #[test]
+    fn frequenze() {
+        let cfg = Config { show: [true; METRICS], ..Default::default() };
+        let d = Data { ping: Some(20.0), ..crate::demo::data(0) };
+        let all = items(&cfg, &d);
+        assert_eq!(all.iter().map(|i| i.id).collect::<Vec<_>>(), [0, 1, 2, 10, 3, 4, 5, 11, 6, 12, 7, 9, 8]);
+        assert_eq!(all.iter().filter(|i| i.id >= CLOCKS).map(|i| format!("{} {} {}", i.label, i.val, i.mm)).collect::<Vec<_>>(), [format!("GPU {:.0} MHz", d.gpu_mhz.unwrap()), "CPU 4.85 GHz".into(), "RAM 6000 MHz".into()]);
+        let hot = Data { gpu_t: Some(101.0), gpu_w: Some(1000.0), vram: Some(23.0), ..d };
+        let gpu = lines(&cfg, &hot).remove(1).3;
+        assert!(gpu.ends_with("MHZ") && gpu.chars().count() <= BOARD[2], "{gpu}");
     }
     #[test]
     fn timer_al_posto_dell_ora() {

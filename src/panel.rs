@@ -54,7 +54,7 @@ impl P<'_> {
         let v = self.v;
         // Nell'ordine in cui compaiono nella HUD, con gli stessi nomi dei colori.
         let show = |s, i: usize| (s, v.cfg.show[i], Act::Toggle(i));
-        let names = [show("FPS", 0), show(tr(K::GpuT), 1), show(tr(K::GpuU), 2), show(tr(K::Vram), 3), show(tr(K::CpuT), 4), show(tr(K::CpuU), 5), show("RAM", 6), show("Watt", 7), show("Ping", PING), show(tr(K::Clock), TIME),
+        let names = [show("FPS", 0), show(tr(K::GpuT), 1), show(tr(K::GpuU), 2), show("GPU MHz", CLOCKS), show(tr(K::Vram), 3), show(tr(K::CpuT), 4), show(tr(K::CpuU), 5), show("CPU GHz", CLOCKS + 1), show("RAM", 6), show("RAM MHz", CLOCKS + 2), show("Watt", 7), show("Ping", PING), show(tr(K::Clock), TIME),
             (tr(K::MinMax), v.cfg.minmax, Act::MinMax), (tr(K::Rhythm), v.cfg.rhythm, Act::Rhythm)];
         // Margini dei pulsanti ridotti finché le righe non bastano.
         let mut boxes = vec![];
@@ -542,6 +542,8 @@ impl P<'_> {
                 y += self.colors(x, y) + 14.0;
                 // La tavolozza aperta prende il posto dei comandi sotto.
                 if self.v.ui.pick.is_some() { return }
+                #[cfg(test)]
+                assert!(y + 137.0 <= y0 - 62.0 + h, "posizione fuori dal pannello: {y} {h}");
                 self.place(x, y, 164.0, 86.0);
                 self.slider(0, x + 188.0, y, w - 188.0, false);
                 self.slider(1, x + 188.0, y + 68.0, w - 188.0, false);
@@ -572,7 +574,11 @@ impl P<'_> {
         match self.v.ui.tab {
             0 => {
                 let y2 = y1 + self.metrics(x, y1, lw, 3) + 22.0;
-                self.place(x, y2, 192.0, 96.0);
+                // Il mini schermo prende l'altezza che resta, con la sua scritta sotto.
+                let ph = (y + h - y2 - 51.0).min(96.0);
+                #[cfg(test)]
+                assert!(ph >= 80.0, "poco posto per la posizione: {ph}");
+                self.place(x, y2, 192.0, ph);
                 let sw = ((lw - 224.0 - 32.0) / 2.0).min(300.0);
                 self.slider(0, x + 224.0, y2, sw, false);
                 self.slider(1, x + 224.0 + sw + 32.0, y2, sw, false);
@@ -622,7 +628,7 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
     let (lw, rx) = (w - pad * 2.0 - gap - rw, w - pad - rw);
     if let Some(i) = v.ui.open.filter(|i| *i < v.log.len()) { p.open(i, w, h) } else if v.ui.page == Page::Saver { p.saver(w, h) } else if v.ui.page == Page::News && v.ui.news.is_some() { p.news(w, h) } else { match theme {
         Blocchi => {
-            let (sh, lh) = (400.0, 176.0);
+            let (sh, lh) = (412.0, 176.0);
             let top = h - sh - lh;
             g.rect(0.0, 0.0, w, top, c[FPS]);
             p.session([32.0, 28.0, w - 64.0, top - 40.0], c[FPS], (Font::Wide, if top < 310.0 { 112.0 } else { 132.0 }), (ink(c[FPS]), 2.5), (shade(c[FPS]), 1.0));
@@ -665,7 +671,7 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
                 let warn = alert_comp(v.d) == Some(*k);
                 if warn { g.rrect(mid - 60.0, y + 196.0, 120.0, 5.0, 2.5, t, 1.0) }
                 g.text(if warn { alert_text(v.d).unwrap_or_default() } else { [&v.d.gpu_name, &v.d.cpu_name, "RAM"][i] }, mid, y + 160.0, Font::FBold, 16.0, t, 1.0, Al::C);
-                g.text(&rows.iter().map(|r| r.trim_start_matches(["GPU ", "CPU ", "RAM "][i])).filter(|r| !r.is_empty()).collect::<Vec<_>>().join(", "), mid, y + 184.0, Font::FMed, 15.0, t, 0.78, Al::C);
+                p.fit(&rows.iter().map(|r| r.trim_start_matches(["GPU ", "CPU ", "RAM "][i])).filter(|r| !r.is_empty()).collect::<Vec<_>>().join(", "), mid, y + 184.0, cw - 20.0, Font::FMed, 15.0, t, 0.78, Al::C);
             }
             p.column(rx + 28.0, pad + 24.0, rw - 56.0, h - pad * 2.0 - 48.0);
         }

@@ -14,9 +14,11 @@ pub struct Data {
     pub vram: Option<f32>, pub vram_tot: Option<f32>,
     pub cpu_name: String, pub cpu_u: Option<f32>, pub cpu_t: Option<f32>, pub cpu_w: Option<f32>, pub cpu_ghz: Option<f32>,
     pub ram: Option<f32>, pub ram_tot: Option<f32>,
+    /// Velocità a cui lavora la RAM: la decide il BIOS e non cambia mentre il PC è acceso.
+    pub ram_mhz: Option<f32>,
     /// Ping in ms e percentuale di pacchetti persi, solo se il gioco è online.
     pub ping: Option<f32>, pub loss: Option<f32>,
-    /// Minimo e massimo nel tempo della media, nell'ordine di `config::METRICS`.
+    /// Minimo e massimo nel tempo della media, nell'ordine di `config::METRIC_KEYS`.
     pub mm: [Option<(f32, f32)>; 8],
     /// Ora locale.
     pub time: SYSTEMTIME,
@@ -84,6 +86,7 @@ impl Nvml {
 
 // ---------- CPU AMD via PawnIO ----------
 struct Pawn { h: HANDLE, unit: f64, last: Option<(u32, i64)>, freq: f64 }
+const RSMB: FIRMWARE_TABLE_PROVIDER = FIRMWARE_TABLE_PROVIDER(u32::from_be_bytes(*b"RSMB"));
 const PIO: u32 = 41394 << 16;
 impl Pawn {
     fn new() -> Option<Pawn> {
@@ -152,20 +155,20 @@ impl Pdh {
     }
 }
 
-pub struct Sensors { nv: Option<Nvml>, kmt: Option<Kmt>, pawn: Option<Pawn>, pdh: Option<Pdh>, cpu: Option<(u64, u64)>, names: (String, String), pub admin: bool }
+pub struct Sensors { nv: Option<Nvml>, kmt: Option<Kmt>, pawn: Option<Pawn>, pdh: Option<Pdh>, cpu: Option<(u64, u64)>, names: (String, String), ram_mhz: Option<f32>, pub admin: bool }
 
 impl Sensors {
     pub fn new(admin: bool) -> Sensors {
         let (nv, gpu) = match Nvml::new() { Some((n, s)) => (Some(n), s), None => (None, "GPU".into()) };
         let kmt = if nv.is_none() { Kmt::new() } else { None };
         let gpu = kmt.as_ref().map_or(gpu, |k| k.name.clone());
-        Sensors { nv, kmt, pawn: if admin { Pawn::new() } else { None }, pdh: Pdh::new(), cpu: None, names: (gpu, cpu_name()), admin }
+        Sensors { nv, kmt, pawn: if admin { Pawn::new() } else { None }, pdh: Pdh::new(), cpu: None, names: (gpu, cpu_name()), ram_mhz: ram_mhz(), admin }
     }
     pub fn has_cpu_temp(&self) -> bool { self.pawn.is_some() }
     /// Il driver può essere installato a HUD aperta: si riprova senza riavviare.
     pub fn retry_driver(&mut self) { if self.admin && self.pawn.is_none() { self.pawn = Pawn::new() } }
     pub fn read(&mut self) -> Data {
-        let mut d = Data { gpu_name: self.names.0.clone(), cpu_name: self.names.1.clone(), time: unsafe { GetLocalTime() }, ..Default::default() };
+        let mut d = Data { gpu_name: self.names.0.clone(), cpu_name: self.names.1.clone(), ram_mhz: self.ram_mhz, time: unsafe { GetLocalTime() }, ..Default::default() };
         if let Some(n) = &self.nv { n.read(&mut d) }
         else if !self.kmt.as_mut().is_some_and(|k| k.read(&mut d)) { self.kmt = Kmt::new() }
         if let Some(p) = &mut self.pawn { p.read(&mut d) }
@@ -189,6 +192,33 @@ impl Sensors {
     }
 }
 
+/// Tabella hardware scritta dal BIOS (SMBIOS): la stessa fonte di Gestione attività.
+fn ram_mhz() -> Option<f32> {
+    unsafe {
+        let n = GetSystemFirmwareTable(RSMB, 0, None);
+        let mut b = vec![0u8; n as usize];
+        let n = GetSystemFirmwareTable(RSMB, 0, Some(&mut b)) as usize;
+        ram_speed(b.get(8..n.min(b.len()))?)
+    }
+}
+/// Velocità configurata dei moduli (tipo 17), quella del più lento. È in milioni di trasferimenti al secondo, il numero che tutti chiamano MHz.
+/// Conta quella vera e non la massima del modulo: senza XMP o EXPO sono diverse.
+fn ram_speed(mut t: &[u8]) -> Option<f32> {
+    let mut min = None;
+    while let [kind, len, ..] = *t {
+        let (len, word) = (len as usize, |i: usize| u16::from_le_bytes([t[i], t[i + 1]]) as u32);
+        if len < 4 || len > t.len() || kind == 127 { break }
+        // Uno slot vuoto ha misura zero.
+        if kind == 17 && len >= 0x22 && word(0x0C) != 0 {
+            let v = match word(0x20) { 0xFFFF if len >= 0x5C => word(0x58) | (word(0x5A) & 0x7FFF) << 16, v => v };
+            if (100..0xFFFF).contains(&v) { min = Some(min.map_or(v, |m: u32| m.min(v))) }
+        }
+        // Dopo ogni voce ci sono i suoi testi, chiusi da due zeri.
+        let end = t[len..].windows(2).position(|w| w == [0, 0])?;
+        t = &t[len + end + 2..];
+    }
+    min.map(|v| v as f32)
+}
 fn cpu_name() -> String {
     use std::arch::x86_64::__cpuid;
     let mut b = Vec::new();
@@ -209,6 +239,18 @@ mod tests {
     fn nomi_cpu() {
         assert_eq!(short_cpu("AMD Ryzen 7 7800X3D 8-Core Processor            \0"), "Ryzen 7 7800X3D");
         assert_eq!(short_cpu("AMD Ryzen AI 7 PRO 350 w/ Radeon 860M"), "Ryzen AI 7 PRO 350");
+    }
+    /// Moduli con velocità diverse, slot vuoto, campo lungo, tabella tagliata.
+    #[test]
+    fn velocita_ram() {
+        let module = |size: u16, set: u16, long: u32| { let mut v = vec![0u8; 0x5C]; (v[0], v[1]) = (17, 0x5C); v[0x0C..0x0E].copy_from_slice(&size.to_le_bytes()); v[0x15..0x17].copy_from_slice(&7200u16.to_le_bytes()); v[0x20..0x22].copy_from_slice(&set.to_le_bytes()); v[0x58..0x5C].copy_from_slice(&long.to_le_bytes()); v.extend(b"DIMM 1\0Micron\0\0"); v };
+        let bios = [0u8, 6, 1, 0, 9, 9, 0, 0];
+        let all = [&bios[..], &module(0, 4800, 0), &module(16384, 6400, 0), &module(16384, 6000, 0), &[127, 4, 0, 0, 0, 0]].concat();
+        assert_eq!(ram_speed(&all), Some(6000.0));
+        assert_eq!(ram_speed(&module(16384, 0xFFFF, 70_000)), None);
+        assert_eq!(ram_speed(&module(16384, 0xFFFF, 12_800)), Some(12_800.0));
+        assert_eq!((ram_speed(&module(16384, 0, 0)), ram_speed(&[]), ram_speed(&[17, 92, 0]), ram_speed(&[1, 0, 0, 0])), (None, None, None, None));
+        for n in 0..all.len() { ram_speed(&all[..n]); }
     }
     #[test]
     fn temperatura_zen() {

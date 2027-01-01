@@ -38,7 +38,7 @@ pub struct Window(VecDeque<[f32; 12]>);
 impl Window {
     pub fn push(&mut self, d: &Data) {
         if self.0.len() == 60 { self.0.pop_front(); }
-        // I primi otto nell'ordine di `config::METRICS`.
+        // I primi otto nell'ordine di `config::METRIC_KEYS`.
         self.0.push_back([d.fps, d.gpu_t, d.gpu_u, d.vram, d.cpu_t, d.cpu_u, d.ram, d.watt(), d.gpu_w, d.gpu_mhz, d.cpu_w, d.cpu_ghz].map(|v| v.unwrap_or(f32::NAN)));
     }
     /// Media, minimo e massimo degli ultimi `n` secondi, senza scavalcare i momenti in cui il dato mancava.

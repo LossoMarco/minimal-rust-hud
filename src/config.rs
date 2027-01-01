@@ -51,12 +51,15 @@ pub const SWATCHES: [u32; 40] = [
     0x111111, 0x101a2b, 0x0e2426, 0x0f2118, 0x211a08, 0x24120b, 0x2a1420, 0x1c1330,
 ];
 
-/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt, orologio, ping.
-const METRIC_KEYS: [&str; 10] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt", "orologio", "ping"];
+/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt, orologio, ping, frequenze di GPU, CPU e RAM.
+const METRIC_KEYS: [&str; METRICS] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt", "orologio", "ping", "gpu_mhz", "cpu_ghz", "ram_mhz"];
+pub const METRICS: usize = 13;
 /// Posizione dell'orologio in `Config::show`.
 pub const TIME: usize = 8;
 /// Posizione del ping: compare solo quando c'è un server a cui misurarlo.
 pub const PING: usize = 9;
+/// Da qui in poi le frequenze: GPU, CPU, RAM.
+pub const CLOCKS: usize = 10;
 /// Avvisi, in ordine: temperatura GPU e CPU, memoria video, RAM, scatti, pacchetti persi. Per ciascuno tre soglie tra cui scegliere.
 /// L'uso della GPU non c'è apposta: al 98% sta solo lavorando bene.
 pub const ALERTS: [([u32; 3], &str); 6] = [([80, 85, 90], "°"), ([80, 85, 88], "°"), ([90, 95, 98], "%"), ([90, 95, 98], "%"), ([33, 50, 66], "%"), ([1, 2, 5], "%")];
@@ -105,7 +108,7 @@ pub struct Config {
     pub solid: bool,
     /// Ritmo dei fotogrammi nella vista espansa.
     pub rhythm: bool,
-    pub show: [bool; 10],
+    pub show: [bool; METRICS],
     /// Posizione in percentuale dello spazio libero: 0,0 = in alto a sinistra, 100,100 = in basso a destra.
     pub pos: [f32; 2],
     /// Schermo scelto trascinando lì la HUD (un punto al suo interno); `None` = quello del gioco.
@@ -152,7 +155,7 @@ impl Default for Config {
             game_colors: true,
             solid: false,
             rhythm: true,
-            show: [true, true, false, false, true, false, true, false, true, true],
+            show: [true, true, false, false, true, false, true, false, true, true, false, false, false],
             pos: [100.0, 0.0],
             screen: None,
             row: false,
@@ -435,7 +438,7 @@ mod tests {
         let c = Config::parse("lingua=en\ntema=capsula\nposizione=100.00,50.00\nriga=0\ndimensione=70\ntrasparenza=0\nmedia=10\nmin_max=0\nsolo_in_gioco=1\nscorciatoie=3:84,3:71,3:72,3:80\nmostra_fps=1\nmostra_gpu_temp=0\nmostra_orologio=1\nblocchi_fps=#010203\ncapsula_watt=#7fe0d0\n");
         let d = Config::default();
         assert_eq!((c.lang, c.theme, c.pos, c.scale, c.minmax, c.only_game, c.keys[0]), (0, Theme::Capsula, [100.0, 50.0], 70, false, true, (3, 84)));
-        assert_eq!((c.show[1], c.show[TIME], c.show[PING], c.colors[0][FPS], c.colors[2]), (false, true, true, 0x010203, d.colors[2]));
+        assert_eq!((c.show[1], c.show[TIME], c.show[PING], &c.show[CLOCKS..], c.colors[0][FPS], c.colors[2]), (false, true, true, &[false; 3][..], 0x010203, d.colors[2]));
         assert_eq!((c.alerts, c.alert, c.sounds(), c.volume, c.card, c.rhythm, c.game_colors), (false, d.alert, [true; 3], 100, true, true, true));
         assert_eq!(c.alert.map(|a| a.0), [true, true, true, false, true, true]);
         // Dalla 0.2.0: salvaschermo nello stile del tema, aggiornamenti accesi ma da controllare.
@@ -456,7 +459,7 @@ mod tests {
     fn andata_e_ritorno() {
         let mut c = Config::default();
         c.lang = 11; c.theme = Theme::Capsula; c.colors[1][2] = 0x0a0b0c; c.colors[0][WATT] = 0x123456; c.show[7] = true; c.pos = [37.25, 101.5]; c.screen = Some([-960, 540]); c.row = true; c.scale = 130; c.clear = 45; c.avg = 7; c.minmax = false; c.only_game = true; c.keys = [(3, 74), (6, 0x70), (1, 0xDC), (7, 48)];
-        c.colors[2][3] = 0x445566; c.game_colors = false; c.solid = true; c.rhythm = false; c.card = false; c.sound = [false, true, false]; c.ticking = false; c.volume = 35; c.alerts = true; c.alert[4] = (false, 2); c.timer = 61; c.alarm = 0; c.alarm_on = true; c.show[PING] = false;
+        c.colors[2][3] = 0x445566; c.game_colors = false; c.solid = true; c.rhythm = false; c.card = false; c.sound = [false, true, false]; c.ticking = false; c.volume = 35; c.alerts = true; c.alert[4] = (false, 2); c.timer = 61; c.alarm = 0; c.alarm_on = true; c.show[PING] = false; c.show[CLOCKS + 1] = true;
         c.saver = Saver { start: 3, stop: 2, style: Some(5), values: [false, true, false, true, true], clock: [false, true, true], light: 2, color: Some(0x0a0b0c) };
         (c.updates, c.checked, c.skip) = (false, 20_818, "0.3.1".into());
         assert_eq!(Config::parse(&c.render()), c);

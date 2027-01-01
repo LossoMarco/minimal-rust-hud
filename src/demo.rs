@@ -11,7 +11,7 @@ pub fn data(i: i32) -> Data {
         ping: Some(38.0 + wave(t, 2.0, 1.0, 1.0, 2.0)), loss: Some(0.0), gpu_name: "RTX 5070".into(), gpu_u: Some(96.0 + wave(t, 1.0, 1.0, 0.6, 1.0)), gpu_t: Some(64.0 + wave(t, 0.8, 0.5, 0.0, 2.0)),
         gpu_w: Some(221.0 + wave(t, 5.0, 4.0, 3.0, 1.0)), gpu_mhz: Some(2730.0 + wave(t, 12.0, 8.0, 5.0, 3.0)), vram: Some(8.1), vram_tot: Some(12.0),
         cpu_name: "Ryzen 7 7800X3D".into(), cpu_u: Some(41.0 + wave(t, 4.0, 3.0, 3.0, 4.0)), cpu_t: Some(71.0 + wave(t, 1.0, 0.8, 0.5, 5.0)),
-        cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), mm: Default::default(),
+        cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), ram_mhz: Some(6000.0), mm: Default::default(),
         time: SYSTEMTIME { wYear: 2026, wMonth: 12, wDayOfWeek: 3, wDay: 30, wHour: 21, wMinute: 47, wSecond: (36 + i).rem_euclid(60) as u16, ..Default::default() }, ..Default::default()
     }
 }
@@ -63,7 +63,7 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<
         let ui = |tab| ui::Ui { tab, ..Default::default() };
         let clock = |digits, ring| Data { digits: Some([digits; 2]), ring, ..d.clone() };
         all.push((format!("{t}"), base.clone(), d.clone(), ui(0), false));
-        let mut c = Config { show: [true; 10], pos: [31.0, 0.0], row: true, scale: 140, clear: 45, ..base.clone() };
+        let mut c = Config { show: [true; METRICS], pos: [31.0, 0.0], row: true, scale: 140, clear: 45, ..base.clone() };
         if t == 2 { c.solid = true; c.colors[2] = PRESETS[0][0].1 } else { c.colors[t] = PRESETS[t][3].1 }
         all.push((format!("{t}-variante"), c, d.clone(), ui::Ui { tab: 1, tool: Some(0), ..Default::default() }, false));
         all.push((format!("{t}-riga"), Config { row: true, alerts: true, rhythm: false, ticking: false, ..base.clone() }, Data { alert: Some(0), ..clock([0, 0, 1, 9, 5, 9], false) }, ui::Ui { tab: 2, run: ui::Run::On, game: "Fallout 76".into(), ..Default::default() }, false));
