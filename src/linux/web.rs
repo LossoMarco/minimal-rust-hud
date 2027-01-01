@@ -11,7 +11,7 @@ pub fn managed() -> bool { std::env::current_exe().is_ok_and(|p| ["/usr", "/opt"
 
 /// Scarica via HTTPS; `load` riceve la percentuale, quando si conosce la misura.
 pub fn fetch(host: &str, path: &str, load: impl Fn(u32)) -> Option<Vec<u8>> {
-    let mut p = Command::new("curl").args(["-sSfL", "-i", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "10", "--max-time", "300", "-A", "minimal-rust-hud", "--suppress-connect-headers"]).arg(format!("https://{host}{path}"))
+    let mut p = Command::new("curl").args(["-sSfL", "-i", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "10", "--max-time", "300", "-A", "minimal-rust-hud", "-H", "Accept:", "--suppress-connect-headers"]).arg(format!("https://{host}{path}"))
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let (mut s, mut b, mut all) = (p.stdout.take()?, vec![0u8; 32 << 10], vec![]);
     let mut whole = true;

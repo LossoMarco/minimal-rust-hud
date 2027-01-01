@@ -34,6 +34,8 @@ fn number(v: &str) -> Option<([u32; 3], bool)> {
 fn newer(a: &str, b: &str) -> bool { matches!((number(a), number(b)), (Some(a), Some(b)) if a > b) }
 /// Legge la risposta di GitHub. Dentro un testo le virgolette hanno sempre la barra davanti: queste ricerche trovano solo i campi veri.
 fn read(json: &str) -> Option<News> {
+    // A seconda di come si chiede, GitHub mette o no uno spazio dopo i due punti.
+    let json = &json.replace("\": ", "\":");
     let field = |s: &str, k: &str| { let i = s.find(k)? + k.len(); Some(s[i..].split('"').next()?.to_string()) };
     let version = field(json, "\"tag_name\":\"")?.strip_prefix('v')?.to_string();
     number(&version)?;
@@ -122,12 +124,20 @@ mod tests {
         let json = |tag: &str, first: &str, body: &str| format!(r#"{{"url":"x","tag_name":"{tag}","name":"Minimal Rust HUD","assets":[{first}{{"name":"{FILE}","label":null,"uploader":{{"login":"a"}},"size":1403392,"digest":"sha256:{h}","browser_download_url":"https://github.com/x/hud.exe"}}],"body":"{body}"}}"#);
         let want = Some(News { version: "0.3.1".into(), hash: h.into() });
         assert_eq!(read(&json("v0.3.1", "", "Novità")), want);
+        assert_eq!(read(&json("v0.3.1", "", "Novità").replace("\":", "\": ").replace(",\"", ",\n  \"")), want);
         // Un altro file prima, e un testo che prova a confondere.
         let other = format!(r#"{{"name":"note.txt","digest":"sha256:{}","browser_download_url":"y"}},"#, "0".repeat(64));
         assert_eq!(read(&json("v0.3.1", &other, r#"\"tag_name\":\"v9.9.9\" \"name\":\"hud.exe\" \"digest\":\"sha256:00\""#)), want);
         // Senza impronta, o con una versione strana, non si propone niente.
         assert_eq!((read(&json("v0.3.1", "", "").replace("sha256:", "md5:")), read(&json("v0.3.1/../x", "", "")), read(&json("0.3.1", "", "")), read(""), read("{\"message\":\"rate limit\"}")), (None, None, None, None, None));
         assert_eq!(read(&json("v0.3.1", "", "").replace(&format!(r#","digest":"sha256:{h}""#), "")), None);
+    }
+    /// GitHub vero, con la richiesta vera: `cargo test -- --ignored`. Serve la rete e una versione pubblicata che abbia il nostro file.
+    #[test]
+    #[ignore]
+    fn github_vero() {
+        let b = fetch("api.github.com", &format!("/repos/{REPO}/releases/latest"), |_| {}).expect("nessuna risposta");
+        assert!(read(&String::from_utf8_lossy(&b)).is_some_and(|n| !newer("0.5.0", &n.version)));
     }
     #[test]
     fn impronta() { assert_eq!(sha256(b"abc").as_deref(), Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")) }
