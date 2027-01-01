@@ -45,7 +45,7 @@ Windows oyunları için hafif bir performans katmanı. 1,5 MB'lık tek dosya, ku
 
 ## Neler yapar
 
-- **Oyunda**: FPS, kare ritmi, sıcaklıklar, kullanım, bellek, güç, ping ve paket kaybı
+- **Oyunda**: FPS, kare ritmi, sıcaklıklar, kullanım, saat hızları, bellek, güç, ping ve paket kaybı
 - **Oyundan sonra**: ortalamaların ve seni neyin yavaşlattığına dair tahminle bir kart, ayrıca oturum geçmişi
 - **Saat**: yapraklı, sayaç, alarm ve kapatabileceğin bir tik tak sesiyle
 - **Uyarılar**: sıcaklık, dolu bellek, takılmalar, kayıp paketler. Sen açana kadar kapalıdır
@@ -90,6 +90,7 @@ Ekran koruyucu açıkken CPU, stile göre %0,2 ile %2,1 arasındadır; RAM yakla
 
 - GPU gücü yalnızca NVIDIA ile görünür. AMD ve Intel'de yalnızca CPU gücü gösterilir.
 - CPU sıcaklığı ve gücü yalnızca AMD Ryzen ile görünür.
+- RAM hızı BIOS'ta ayarlanan hızdır: oyun sırasında değişmez. Beklenenden düşükse XMP veya EXPO kapalı olabilir.
 - Bazı eski oyunların özel tam ekran modunda katman görünmeyebilir: kenarlıksız modu kullan.
 - Hile önleme sistemleriyle uyumluluk doğrulanmadı. PawnIO bir çekirdek sürücüsüdür: emin değilsen kurma.
 

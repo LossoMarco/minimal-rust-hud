@@ -45,7 +45,7 @@ Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,5 MB, niets 
 
 ## Wat het doet
 
-- **Tijdens het spelen**: FPS, beeldritme, temperaturen, gebruik, geheugen, verbruik, ping en pakketverlies
+- **Tijdens het spelen**: FPS, beeldritme, temperaturen, gebruik, kloksnelheden, geheugen, verbruik, ping en pakketverlies
 - **Na het spelen**: een kaart met je gemiddelden en een schatting van wat je afremde, plus de historie van je sessies
 - **Klok**: met klapcijfers, timer, wekker en getik dat je kunt uitzetten
 - **Meldingen**: hitte, vol geheugen, haperingen, verloren pakketten. Ze staan uit tot je ze aanzet
@@ -90,6 +90,7 @@ Met de schermbeveiliging open gebruikt de CPU 0,2% tot 2,1%, afhankelijk van de 
 
 - GPU-verbruik is alleen beschikbaar met NVIDIA. Met AMD en Intel zie je alleen het CPU-verbruik.
 - CPU-temperatuur en -verbruik zijn alleen beschikbaar met AMD Ryzen.
+- De RAM-snelheid is die uit het BIOS: ze verandert niet tijdens het spelen. Is ze lager dan verwacht, dan staat XMP of EXPO misschien uit.
 - In exclusief volledig scherm van sommige oudere spellen verschijnt de overlay mogelijk niet: gebruik de randloze modus.
 - Compatibiliteit met anti-cheat is niet gecontroleerd. PawnIO is een kernelstuurprogramma: installeer het bij twijfel niet.
 

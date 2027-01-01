@@ -45,7 +45,7 @@ A lightweight performance overlay for Windows games. One 1.5 MB file, nothing to
 
 ## What it does
 
-- **In game**: FPS, frame rhythm, temperatures, usage, memory, power, ping and packet loss
+- **In game**: FPS, frame rhythm, temperatures, usage, clock speeds, memory, power, ping and packet loss
 - **After the game**: a card with your averages and an estimate of what held you back, plus the history of your sessions
 - **Clock**: split-flap, with timer, alarm and a ticking sound you can switch off
 - **Alerts**: heat, full memory, stutters, lost packets. They stay off until you turn them on
@@ -90,6 +90,7 @@ With the screensaver open, CPU goes from 0.2% to 2.1% depending on the style, an
 
 - GPU power is available on NVIDIA cards only. With AMD and Intel, power is that of the CPU alone.
 - CPU temperature and power are available on AMD Ryzen only.
+- RAM speed is the one set in the BIOS: it does not change while you play. If it is lower than expected, XMP or EXPO may be off.
 - In exclusive full screen, used by some older games, the overlay may not appear: use borderless mode.
 - Anti-cheat compatibility has not been verified. PawnIO is a kernel driver: if in doubt, do not install it.
 

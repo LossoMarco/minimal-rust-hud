@@ -45,7 +45,7 @@ Un overlay de rendimiento ligero para juegos de Windows. Un solo archivo de 1,5 
 
 ## Qué hace
 
-- **En el juego**: FPS, ritmo de fotogramas, temperaturas, uso, memoria, consumo, ping y paquetes perdidos
+- **En el juego**: FPS, ritmo de fotogramas, temperaturas, uso, frecuencias, memoria, consumo, ping y paquetes perdidos
 - **Al terminar**: una tarjeta con tus medias y una estimación de qué te frenó, además del historial de sesiones
 - **Reloj**: de paletas, con temporizador, alarma y un tictac que puedes apagar
 - **Avisos**: calor, memoria llena, tirones, paquetes perdidos. Están apagados hasta que los actives
@@ -90,6 +90,7 @@ Con el salvapantallas abierto, la CPU va del 0,2 % al 2,1 % según el estilo, y 
 
 - El consumo de la GPU solo está disponible con NVIDIA. Con AMD e Intel se muestra solo el de la CPU.
 - La temperatura y el consumo de la CPU solo están disponibles con AMD Ryzen.
+- La velocidad de la RAM es la configurada en la BIOS: no cambia mientras juegas. Si es más baja de lo esperado, puede que XMP o EXPO esté desactivado.
 - En la pantalla completa exclusiva de algunos juegos antiguos el overlay puede no verse: usa el modo sin bordes.
 - La compatibilidad con los sistemas antitrampas no se ha verificado. PawnIO es un controlador del núcleo: en caso de duda, no lo instales.
 

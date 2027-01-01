@@ -45,7 +45,7 @@ Lekka nakładka wydajności do gier w Windows. Jeden plik 1,5 MB, bez instalacji
 
 ## Co potrafi
 
-- **W grze**: FPS, rytm klatek, temperatury, użycie, pamięć, pobór mocy, ping i utrata pakietów
+- **W grze**: FPS, rytm klatek, temperatury, użycie, taktowanie, pamięć, pobór mocy, ping i utrata pakietów
 - **Po grze**: kartka ze średnimi i szacunkiem, co hamowało, oraz historia sesji
 - **Zegar**: klapkowy, z minutnikiem, budzikiem i tykaniem, które można wyłączyć
 - **Alerty**: wysoka temperatura, pełna pamięć, przycięcia, utracone pakiety. Są wyłączone, dopóki ich nie włączysz
@@ -90,6 +90,7 @@ Przy otwartym wygaszaczu CPU to od 0,2% do 2,1% zależnie od stylu, a RAM około
 
 - Pobór mocy GPU jest dostępny tylko dla kart NVIDIA. Dla AMD i Intel widać tylko pobór CPU.
 - Temperatura i pobór mocy CPU są dostępne tylko dla AMD Ryzen.
+- Szybkość RAM to wartość ustawiona w BIOS-ie: nie zmienia się podczas gry. Jeśli jest niższa niż powinna, XMP lub EXPO może być wyłączone.
 - W wyłącznym trybie pełnoekranowym niektórych starszych gier nakładka może się nie pojawić: użyj trybu bez ramek.
 - Zgodność z systemami anti-cheat nie została sprawdzona. PawnIO to sterownik jądra: w razie wątpliwości nie instaluj go.
 
