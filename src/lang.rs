@@ -127,7 +127,30 @@ pub fn tr(k: K) -> &'static str { nth(k, 0) }
 /// Lo stesso con un numero, o una versione, al posto di `{}`.
 pub fn put(k: K, v: impl std::fmt::Display) -> String { tr(k).replace("{}", &v.to_string()) }
 /// Per le serie di testi consecutivi, come i nomi delle combinazioni.
-pub fn nth(k: K, i: usize) -> &'static str { TEXT[LANG.get()][k as usize + i] }
+pub fn nth(k: K, i: usize) -> &'static str {
+    #[cfg(target_os = "linux")]
+    if let Some(j) = [K::Startup, K::StartupError].iter().position(|x| *x as usize == k as usize) { return LOGIN[LANG.get()][j] }
+    TEXT[LANG.get()][k as usize + i]
+}
+/// Dove non c'è Windows ci si avvia all'accesso.
+#[cfg(target_os = "linux")]
+const LOGIN: [[&str; 2]; 12] = [
+    ["Start at login", "Could not change the start at login setting."],
+    ["Avvia all'accesso", "Non sono riuscito a cambiare l'avvio all'accesso."],
+    ["Lancer à la connexion", "Impossible de modifier le lancement à la connexion."],
+    ["Beim Anmelden starten", "Der Start beim Anmelden konnte nicht geändert werden."],
+    ["Iniciar con la sesión", "No se pudo cambiar el inicio con la sesión."],
+    ["Iniciar com a sessão", "Não foi possível alterar o início com a sessão."],
+    ["Starten bij aanmelden", "Starten bij aanmelden kon niet worden gewijzigd."],
+    ["Uruchamiaj po zalogowaniu", "Nie udało się zmienić uruchamiania po zalogowaniu."],
+    ["Oturum açılınca başlat", "Oturum açılınca başlatma ayarı değiştirilemedi."],
+    ["Запуск при входе", "Не удалось изменить запуск при входе в систему."],
+    ["ログイン時に起動", "ログイン時の起動設定を変更できませんでした。"],
+    ["登录时启动", "无法更改登录时启动的设置。"],
+];
+/// Tutti i testi di una lingua.
+#[cfg(all(test, windows))]
+pub fn all(i: usize) -> &'static [&'static str] { &TEXT[i] }
 pub fn find(code: &str) -> Option<usize> { LANGS.iter().position(|l| l.0.eq_ignore_ascii_case(code)) }
 /// Virgola o punto per i decimali.
 pub fn decimal(s: String) -> String { if matches!(code(), "en" | "ja" | "zh-CN") { s } else { s.replace('.', ",") } }

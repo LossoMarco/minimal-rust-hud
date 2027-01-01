@@ -1,18 +1,17 @@
 //! I tre temi (Blocchi, Capsula e Solari) nella HUD, compatta ed espansa. Colori, testi e palette servono anche a pannello e cartoline.
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
-use crate::lang::{code, decimal, tr, K};
+use crate::lang::{decimal, tr, K};
 use crate::sensors::Data;
 use crate::session::{pace, History, Summary};
 use crate::update::Step;
 use std::collections::VecDeque;
-use windows::{core::HSTRING, Win32::{Foundation::SYSTEMTIME, Globalization::GetDateFormatEx}};
-use windows_numerics::Vector2;
+use crate::sys::{Time, Vector2};
 use Theme::*;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {
-    Toggle(usize), Theme(Theme), Preset(usize), Point(usize), Slide(usize), Row, MinMax, Startup, Lang, Run(usize), Key(usize), OnlyGame, Admin, Driver,
+    Toggle(usize), Theme(Theme), Preset(usize), Point(usize), Slide(usize), Row, MinMax, Startup, Lang, Run(usize), Key(usize), OnlyGame, Admin, Driver, Quit,
     /// Scheda del pannello; ritmo dei fotogrammi; colori presi dal gioco; torna all'aspetto generale.
     Tab(usize), Rhythm, GameColors, Forget,
     /// Apre o chiude la tavolozza per un colore; sceglie una tinta.
@@ -116,12 +115,10 @@ pub fn dur(s: u32) -> String {
     match (s / 3600, s / 60 % 60) { (0, 0) => format!("{s} s"), (0, m) => format!("{m} min"), (h, m) => format!("{h} h {m} min") }
 }
 /// Data nella lingua scelta, nel formato di Windows ("ddd", "dddd d MMMM"…).
-pub fn date(t: &SYSTEMTIME, fmt: &str) -> String {
-    let mut b = [0u16; 80];
-    let n = unsafe { GetDateFormatEx(&HSTRING::from(code()), Default::default(), Some(t), &HSTRING::from(fmt), Some(&mut b), None) };
-    String::from_utf16_lossy(&b[..(n.max(1) - 1) as usize]).trim_end_matches('.').to_string()
+pub fn date(t: &Time, fmt: &str) -> String {
+    crate::sys::date(t, fmt).trim_end_matches('.').to_string()
 }
-pub fn hms(t: &SYSTEMTIME, secs: bool) -> String { if secs { format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) } }
+pub fn hms(t: &Time, secs: bool) -> String { if secs { format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond) } else { format!("{:02}:{:02}", t.wHour, t.wMinute) } }
 /// Cosa mostrano le palette dell'orologio, adesso e prima: l'ora, oppure il timer. Con quattro cifre il timer è in minuti e secondi, sopra l'ora in ore e minuti.
 fn clock_text(d: &Data, secs: bool) -> [String; 2] {
     let Some(v) = d.digits else { return [hms(&d.time, secs), hms(&d.old, secs)] };
@@ -690,7 +687,7 @@ mod tests {
         let res = crate::gfx::Res::new().unwrap();
         let (mut a, mut b) = (crate::gfx::Gfx::new(&res).unwrap(), crate::gfx::Gfx::new(&res).unwrap());
         let (hist, s, old, mut d) = (crate::demo::history(1), crate::demo::session(), crate::demo::data(-1), crate::demo::data(0));
-        d.old = SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time };
+        d.old = Time { wHour: 20, wMinute: 59, wSecond: 59, ..d.time };
         let ui = Ui::default();
         for theme in THEMES { for clear in [0, 60] { for scale in [0.7, 1.0, 1.25] { for what in 0..4 {
             let ui = Ui { page: if what == 3 { Page::Saver } else { Page::Main }, ..ui.clone() };

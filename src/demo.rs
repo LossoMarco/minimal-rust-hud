@@ -1,6 +1,6 @@
 //! Dati simulati (7800X3D + RTX 5070) per provare la grafica senza giocare: `hud --demo`, `hud --foto cartella`.
 use crate::{config::*, lang::{self, tr, K}, card, gfx::{Gfx, Res}, panel, sensors::Data, session::*, ui, update::Step};
-use windows::Win32::Foundation::SYSTEMTIME;
+use crate::sys::Time;
 
 fn wave(t: f32, a: f32, b: f32, c: f32, p: f32) -> f32 { a * (t * 0.21 + p).sin() + b * (t * 0.57 + p * 2.0 + 1.0).sin() + c * (t * 1.7 + p * 3.0 + 2.0).sin() }
 
@@ -12,7 +12,7 @@ pub fn data(i: i32) -> Data {
         gpu_w: Some(221.0 + wave(t, 5.0, 4.0, 3.0, 1.0)), gpu_mhz: Some(2730.0 + wave(t, 12.0, 8.0, 5.0, 3.0)), vram: Some(8.1), vram_tot: Some(12.0),
         cpu_name: "Ryzen 7 7800X3D".into(), cpu_u: Some(41.0 + wave(t, 4.0, 3.0, 3.0, 4.0)), cpu_t: Some(71.0 + wave(t, 1.0, 0.8, 0.5, 5.0)),
         cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), ram_mhz: Some(6000.0), mm: Default::default(),
-        time: SYSTEMTIME { wYear: 2026, wMonth: 12, wDayOfWeek: 3, wDay: 30, wHour: 21, wMinute: 47, wSecond: (36 + i).rem_euclid(60) as u16, ..Default::default() }, ..Default::default()
+        time: Time { wYear: 2026, wMonth: 12, wDayOfWeek: 3, wDay: 30, wHour: 21, wMinute: 47, wSecond: (36 + i).rem_euclid(60) as u16, ..Default::default() }, ..Default::default()
     }
 }
 /// Durata dei fotogrammi di un secondo, con qualche scatto ogni tanto.
@@ -39,7 +39,7 @@ pub fn log() -> Log {
 }
 
 /// Salva ogni schermata come larghezza, altezza e pixel BGRA grezzi.
-pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<()> {
+pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> crate::sys::Result<()> {
     // Con il programma di un gioco si vedono solo i tre temi vestiti con i suoi colori.
     let game = exe.map(|e| crate::game::identify(std::path::Path::new(e), ""));
     let l = lang::find(code).unwrap_or(0);
@@ -83,7 +83,7 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<
                 cfg.saver.values = std::array::from_fn(|i| i < values);
                 cfg.saver.light = light;
                 let (d, mut old) = (idle(0), idle(-1));
-                if ms < f32::MAX { old.time = SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } }
+                if ms < f32::MAX { old.time = Time { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } }
                 g.begin(size.0, size.1, 1.0)?;
                 crate::saver::draw(&g, &crate::saver::Scene { cfg: &cfg, d: &d, old: &old, hist: &rest, ms }, style, size.0 as f32, size.1 as f32);
                 g.end()?;
@@ -107,7 +107,7 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> windows::core::Result<
         if ui.page != ui::Page::Main {} else if ui.open.is_none() {
             // Con le palette a metà caduta, e ferme.
             for (i, flip) in [0.0, 0.62, 0.42, 0.2].into_iter().enumerate().take(if n.len() == 1 { 4 } else { 1 }) {
-                let d = Data { old: if i > 0 { SYSTEMTIME { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } } else { d.time }, flip, ..d.clone() };
+                let d = Data { old: if i > 0 { Time { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } } else { d.time }, flip, ..d.clone() };
                 let (v, end) = (ui::View { d: &d, ..v }, if i > 0 { format!("-caduta{i}") } else { String::new() });
                 let (w, ht) = ui::compact_size(&g, cfg, &d);
                 g.begin(w as i32, ht as i32, 1.0)?; ui::compact(&g, cfg, &d, &prev); g.end()?; save(&g, &format!("{n}-1compatta{end}"));

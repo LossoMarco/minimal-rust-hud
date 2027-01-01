@@ -6,7 +6,7 @@ use crate::sensors::Data;
 use crate::session::History;
 use crate::ui::*;
 use std::collections::VecDeque;
-use windows::Win32::Foundation::SYSTEMTIME;
+use crate::sys::Time;
 
 /// Misure minime della tela: su uno schermo di altra forma cresce da un lato.
 pub const SIZE: (f32, f32) = (1280.0, 720.0);
@@ -47,11 +47,11 @@ fn values<'a>(s: &'a Scene, p: &Palette) -> Vec<Val<'a>> {
     all.into_iter().enumerate().filter(|x| s.cfg.saver.values[x.0]).map(|x| x.1).collect()
 }
 
-fn minute(t: &SYSTEMTIME) -> usize { t.wHour as usize * 60 + t.wMinute as usize }
+fn minute(t: &Time) -> usize { t.wHour as usize * 60 + t.wMinute as usize }
 /// Da 0 a `n`, a `-n` e ritorno, un passo al minuto.
 fn sway(m: usize, n: usize) -> f32 { let p = (m % (4 * n)) as i32; let n = n as i32; (if p <= n { p } else if p <= 3 * n { 2 * n - p } else { p - 4 * n }) as f32 }
 /// Deriva lentissima, un punto al minuto: nessun segno fisso sullo schermo e nessun salto che si noti. `4 * a` e `4 * b` dividono i minuti di un giorno.
-fn drift(t: &SYSTEMTIME, a: usize, b: usize) -> (f32, f32) { (sway(minute(t), a), sway(minute(t), b)) }
+fn drift(t: &Time, a: usize, b: usize) -> (f32, f32) { (sway(minute(t), a), sway(minute(t), b)) }
 /// Accelera e rallenta.
 fn ease(t: f32) -> f32 { let t = t.clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) }
 
@@ -235,7 +235,7 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     let l = tinted(Theme::Capsula, bg, one);
     s.clock(g, &l, false, x, y, 232.0);
     if s.secs() {
-        let two = |t: &SYSTEMTIME| format!("{:02}", t.wSecond);
+        let two = |t: &Time| format!("{:02}", t.wSecond);
         let small = tinted(Theme::Capsula, bg, digits_ink(&[p[WATT]; 8], bg));
         row(g, &small, s.flip(0.0), &two(&s.d.time), &two(&s.old.time), x + flaps_w(false, 232.0) + 46.0, y + 136.0, 96.0);
     }
@@ -249,7 +249,7 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         let raw = points(&q, 60, slide - step, h - tall + 6.0, w + step, tall - 12.0, -from * hi / by, (1.0 - from) * hi / by);
         // Curve morbide: tra un secondo e l'altro si passa con dolcezza.
         let mut v = Vec::with_capacity(raw.len() * 6);
-        for p in raw.windows(2) { for k in 0..6 { let f = k as f32 / 6.0; v.push(windows_numerics::Vector2 { x: p[0].x + (p[1].x - p[0].x) * f, y: p[0].y + (p[1].y - p[0].y) * ease(f) }) } }
+        for p in raw.windows(2) { for k in 0..6 { let f = k as f32 / 6.0; v.push(crate::sys::Vector2 { x: p[0].x + (p[1].x - p[0].x) * f, y: p[0].y + (p[1].y - p[0].y) * ease(f) }) } }
         v.extend(raw.last());
         let c = mix(bg, c, a);
         g.curve(&v, h + 8.0, (if line { p[GPU] } else { c }, if line { 5.0 } else { 1.0 }), Some((c, 1.0)));
@@ -305,7 +305,7 @@ fn values_old<'a>(s: &'a Scene, p: &Palette) -> Vec<Val<'a>> { values(&Scene { c
 /// Cifre di cinque palette per sette, una riga per numero.
 const DIGIT: [[u8; 7]; 10] = [[14, 17, 19, 21, 25, 17, 14], [4, 12, 4, 4, 4, 4, 14], [14, 17, 1, 2, 4, 8, 31], [31, 2, 4, 2, 1, 17, 14], [2, 6, 10, 18, 31, 2, 2], [31, 16, 30, 1, 1, 17, 14], [6, 8, 16, 30, 17, 17, 14], [31, 1, 2, 4, 8, 8, 8], [14, 17, 17, 14, 17, 17, 14], [14, 17, 17, 15, 1, 2, 12]];
 /// La paletta in colonna `x`, riga `y` di un muro largo `cols` e alto `rows` è accesa? A ogni minuto le cifre si spostano di un posto.
-fn lit(t: &SYSTEMTIME, x: usize, y: usize, cols: usize, rows: usize) -> bool {
+fn lit(t: &Time, x: usize, y: usize, cols: usize, rows: usize) -> bool {
     let (dx, dy) = [(0, 0), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)][minute(t) % 9];
     let (x, y) = (x as i32 - (cols as i32 - 26) / 2 - dx, y as i32 - (rows as i32 - 7) / 2 - dy);
     let d = [t.wHour / 10, t.wHour % 10, t.wMinute / 10, t.wMinute % 10];
@@ -360,7 +360,7 @@ fn wall(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn at(h: u16, m: u16, s: u16) -> SYSTEMTIME { SYSTEMTIME { wHour: h, wMinute: m, wSecond: s, ..crate::demo::data(0).time } }
+    fn at(h: u16, m: u16, s: u16) -> Time { Time { wHour: h, wMinute: m, wSecond: s, ..crate::demo::data(0).time } }
     /// In ogni stile, forma dello schermo e quantità di valori l'animazione dà gli stessi pixel di un disegno completo, e alla fine è tutto fermo.
     #[test]
     fn animazione_del_salvaschermo() {
@@ -395,7 +395,7 @@ mod tests {
     /// Le cifre stanno sempre intere nel muro e cambiano posto.
     #[test]
     fn cifre_nel_muro() {
-        let count = |t: &SYSTEMTIME, c, r| (0..r).flat_map(|y| (0..c).map(move |x| (x, y))).filter(|(x, y)| lit(t, *x, *y, c, r)).count();
+        let count = |t: &Time, c, r| (0..r).flat_map(|y| (0..c).map(move |x| (x, y))).filter(|(x, y)| lit(t, *x, *y, c, r)).count();
         for m in 0..1440u16 { let t = at(m / 60, m % 60, 0); let want: u32 = [t.wHour / 10, t.wHour % 10, t.wMinute / 10, t.wMinute % 10].iter().flat_map(|d| DIGIT[*d as usize]).map(|r| r.count_ones()).sum(); for (c, r) in [(32, 11), (43, 9), (32, 40)] { assert_eq!(count(&t, c, r), want as usize, "{m} {c}x{r}") } }
     }
 }

@@ -1,4 +1,4 @@
-//! Impostazioni salvate in %APPDATA%\HUD\hud.ini (testo semplice, chiave=valore).
+//! Impostazioni salvate in `hud.ini` (testo semplice, chiave=valore): in Windows sta in %APPDATA%\HUD, in Linux in ~/.config/hud.
 use std::{fs, io::Write, path::PathBuf};
 
 pub const FPS: usize = 0;
@@ -183,7 +183,7 @@ impl Default for Config {
 }
 
 pub fn dir() -> PathBuf {
-    let d = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("HUD");
+    let d = crate::sys::home();
     let _ = fs::create_dir_all(&d);
     d
 }
@@ -193,6 +193,8 @@ pub type Key = (u32, u32);
 pub const ALT: u32 = 1;
 pub const CTRL: u32 = 2;
 pub const SHIFT: u32 = 4;
+/// Il tasto che annulla.
+pub const ESC: u32 = 0x1B;
 /// Ctrl+Alt con lettere che sulla tastiera italiana non scrivono nulla: T tema, G grande, H nascondi, P pannello.
 pub const KEYS: [Key; 4] = [(CTRL | ALT, 0x54), (CTRL | ALT, 0x47), (CTRL | ALT, 0x48), (CTRL | ALT, 0x50)];
 /// Servono Alt oppure Ctrl+Maiusc, così non si rubano tasti comuni come Ctrl+C; esclusi quelli riservati a Windows.
@@ -205,15 +207,10 @@ pub fn complete_key((m, k): Key) -> Option<Key> {
     [(m, k), (m | CTRL | ALT, k)].into_iter().take(if plain { 2 } else { 1 }).find(|x| valid_key(*x))
 }
 pub fn key_name((m, k): Key) -> String {
-    use windows::Win32::UI::Input::KeyboardAndMouse::*;
     let key = match k {
         0x30..=0x39 | 0x41..=0x5A => (k as u8 as char).to_string(),
         0x70..=0x87 => format!("F{}", k - 0x6F),
-        _ => unsafe {
-            let (sc, mut b) = (MapVirtualKeyW(k, MAPVK_VK_TO_VSC_EX), [0u16; 32]);
-            let n = GetKeyNameTextW(((sc & 0xFF) << 16 | (sc >> 8 & 1) << 24 | ((0x21..=0x2E).contains(&k) as u32) << 24) as i32, &mut b);
-            if n > 0 { String::from_utf16_lossy(&b[..n as usize]) } else { format!("#{k}") }
-        },
+        _ => crate::sys::key_name(k).unwrap_or_else(|| format!("#{k}")),
     };
     [(CTRL, "Ctrl"), (ALT, "Alt"), (SHIFT, crate::lang::tr(crate::lang::K::Shift))].iter().filter(|x| m & x.0 != 0).map(|x| x.1.to_string()).chain([key]).collect::<Vec<_>>().join("+")
 }

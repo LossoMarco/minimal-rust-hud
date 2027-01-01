@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 //! HUD da gioco: finestra trasparente sopra il gioco (nessuna iniezione) più un pannello per il desktop.
+//! Qui c'è ciò che vale ovunque; finestre, sensori e tutto il resto che dipende dal sistema stanno in `win` e in `linux`.
 mod alert;
 mod card;
 mod clock;
@@ -8,7 +9,6 @@ mod demo;
 mod fps;
 mod game;
 mod gfx;
-mod gpu;
 mod idle;
 mod lang;
 mod net;
@@ -17,7 +17,12 @@ mod saver;
 mod sensors;
 mod session;
 mod sound;
-mod startup;
+#[cfg(windows)]
+#[path = "win/mod.rs"]
+mod sys;
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
+mod sys;
 mod ui;
 mod update;
 
@@ -27,24 +32,16 @@ use gfx::{Gfx, Res};
 use sensors::{Data, Sensors};
 use session::{History, Log, Recorder, Summary, Window};
 use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::mpsc::Receiver, time::Instant};
+use sys::{Point, Rect, Result, Screen, Win};
 use ui::{Act, Hit, Opt, Page, Run, Ui, View};
-use windows::core::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::{Dwm::*, Gdi::*};
-use windows::Win32::System::{DataExchange::*, LibraryLoader::*, Memory::*, Ole::CF_DIB, SystemInformation::GetLocalTime, Threading::*};
-use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*};
 
-const WM_TRAY: u32 = WM_APP + 1;
-const WM_OPEN: u32 = WM_APP + 2;
-const WM_GRAB: u32 = WM_APP + 3;
-const WM_NEWS: u32 = WM_APP + 4;
-const WM_RESTART: u32 = WM_APP + 5;
-const CLASS: PCWSTR = w!("HudOverlay");
-/// Programmi a schermo intero che non sono giochi.
-const NOT_GAMES: &[&str] = &["hud", "explorer", "dwm", "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "vlc", "mpv", "mpc-hc64", "powerpnt", "code", "devenv",
-    "discord", "obs64", "steam", "steamwebhelper", "epicgameslauncher", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "lockapp", "windowsterminal", "snippingtool", "spotify",
-    "taskmgr", "applicationframehost", "systemsettings", "shellhost", "notepad", "cmd", "powershell", "pwsh", "conhost", "slack", "teams", "ms-teams", "outlook", "winword", "excel", "whatsapp", "telegram"];
-
+/// Timer: il giro dei dati, le palette che cadono, il salvaschermo.
+const TICK: usize = 1;
+const FALL: usize = 2;
+pub const SPIN: usize = 3;
+/// Cose da fare appena lo stato è libero: il pannello, la cartolina di fine partita, il salvaschermo, una versione nuova…
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Note { Open, Card, Saver, News, Restart, Grab }
 /// Durata del ribaltamento delle palette dell'orologio, in millisecondi.
 const FLIP: f32 = 420.0;
 /// Secondi per premere una nuova scorciatoia.
@@ -54,7 +51,7 @@ const CAPTURE_SECS: u32 = 8;
 struct Play { pid: u32, exe: String, name: String, tints: Option<game::Tints>, wait: Option<Receiver<(String, Option<game::Tints>)>> }
 
 struct App {
-    cfg: Config, res: Rc<Res>, g: Gfx, pg: Option<Gfx>, hwnd: HWND, panel: HWND,
+    cfg: Config, res: Rc<Res>, g: Gfx, pg: Option<Gfx>, hwnd: Win, panel: Win,
     sensors: Sensors, meter: fps::Meter, status: fps::Status, hist: History,
     /// Dati dell'ultimo secondo, minuto recente e valori mediati da mostrare.
     d: Data, win: Window, s: Data,
@@ -63,25 +60,19 @@ struct App {
     /// Aspetto fuori dai giochi: `cfg` è quello in uso, che durante una partita può venire dal profilo del gioco.
     base: Config, play: Option<Play>, log: Log, ui: Ui,
     clock: clock::Clock, sound: sound::Sound, alerts: alert::Alerts, net: net::Net, online: bool,
-    rec: Option<Recorder>, game: Option<HMONITOR>, seen: (u32, bool),
+    rec: Option<Recorder>, game: Option<Screen>, seen: (u32, bool),
     expanded: bool, visible: bool, shown: bool, key: String,
-    hover: Option<Act>, focus: Option<usize>, hits: Vec<Hit>, busy: Vec<Key>, capture: Option<ui::Capture>, icon: HICON, demo: Option<i32>,
+    hover: Option<Act>, focus: Option<usize>, hits: Vec<Hit>, busy: Vec<Key>, capture: Option<ui::Capture>, demo: Option<i32>,
     /// Trascinamento della HUD (punto afferrato) e del cursore del pannello (indice, rettangolo).
     /// Avvio con Windows attivo; gioco in finestra: processo e secondi di fila con abbastanza fotogrammi.
     auto: bool, steady: (u32, u32), front: u32,
-    drag: Option<POINT>, slide: Option<(usize, [f32; 4])>, ticks: u32,
+    drag: Option<Point>, slide: Option<(usize, [f32; 4])>, ticks: u32,
     /// Inizio del ribaltamento in corso; posizione della HUD sullo schermo.
-    flip: Option<Instant>, at: POINT,
+    flip: Option<Instant>, at: Point,
     /// Salvaschermo aperto, attesa prima che parta, versioni nuove.
     saver: Option<idle::Show>, wait: idle::Wait, updater: update::Updater,
 }
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
-/// Finestre tipiche dei programmi da scrivania (browser, app Electron, WinUI, WPF, terminali): mai giochi, se non a schermo intero.
-fn desktop_class(c: &str) -> bool {
-    ["Chrome_WidgetWin", "MozillaWindowClass", "WinUIDesktop", "ApplicationFrameWindow", "Windows.UI", "HwndWrapper", "ConsoleWindowClass", "CASCADIA", "CabinetWClass", "WindowsForms", "#32770", "Shell_", "XamlExplorer", "Notepad", "OpusApp", "XLMAIN"]
-        .iter().any(|p| c.starts_with(p))
-}
-fn class_name(w: HWND) -> String { let mut b = [0u16; 128]; let n = unsafe { GetClassNameW(w, &mut b) }; String::from_utf16_lossy(&b[..n.max(0) as usize]) }
 /// Un gioco in finestra disegna di continuo: almeno 20 fotogrammi al secondo per 5 secondi. Poi vale finché resta aperto.
 const STEADY: u32 = 5;
 fn steady(now: (u32, u32), pid: u32, fps: Option<f32>) -> (u32, u32) {
@@ -107,35 +98,7 @@ fn unput(x: f32, free: f32, margin: f32) -> Option<f32> {
 /// Accesso allo stato; se è già in uso (messaggi annidati di Windows) non fa nulla.
 fn app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> { APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f))) }
 
-fn exe_path(pid: u32) -> Option<PathBuf> {
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let (mut b, mut n) = ([0u16; 512], 512);
-        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n);
-        let _ = CloseHandle(h);
-        r.ok()?;
-        Some(String::from_utf16_lossy(&b[..n as usize]).into())
-    }
-}
-fn exe_name(pid: u32) -> Option<String> { Some(exe_path(pid)?.file_name()?.to_string_lossy().to_lowercase().trim_end_matches(".exe").to_string()) }
-fn alive(pid: u32) -> bool {
-    unsafe {
-        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
-        let mut c = 0;
-        let r = GetExitCodeProcess(h, &mut c);
-        let _ = CloseHandle(h);
-        r.is_ok() && c == STILL_ACTIVE.0 as u32
-    }
-}
-fn title(w: HWND) -> String { let mut b = [0u16; 256]; let n = unsafe { GetWindowTextW(w, &mut b) }; String::from_utf16_lossy(&b[..n.max(0) as usize]) }
-fn monitor(m: HMONITOR) -> (RECT, f32) {
-    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let (mut x, mut y) = (96, 96);
-    unsafe { let _ = GetMonitorInfoW(m, &mut i); let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y); }
-    (i.rcMonitor, x as f32 / 96.0)
-}
-
-fn screen_at(p: POINT) -> Option<HMONITOR> { let m = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTONULL) }; (!m.is_invalid()).then_some(m) }
+fn exe_name(pid: u32) -> Option<String> { Some(sys::exe_path(pid)?.file_name()?.to_string_lossy().to_lowercase().trim_end_matches(".exe").to_string()) }
 
 impl App {
     fn view(&self) -> (Option<Summary>, bool) {
@@ -147,7 +110,7 @@ impl App {
             // Prima la versione nuova: basta rispondere e lascia il posto agli altri.
             _ if self.ui.news.is_some() => Some((&self.ui.tag, Act::News)),
             fps::Status::NeedAdmin => Some((tr(K::Admin), Act::Admin)),
-            _ if self.sensors.admin && !self.sensors.has_cpu_temp() && self.d.cpu_name.starts_with("Ryzen") => Some((tr(K::Driver), Act::Driver)),
+            _ if self.sensors.wants_driver() => Some((tr(K::Driver), Act::Driver)),
             _ => None,
         }
     }
@@ -173,9 +136,9 @@ impl App {
             frames = new;
         }
         self.d.old = if old.wYear == 0 { self.d.time } else { old };
-        self.d.flip = if animations() { 1.0 } else { 0.0 };
+        self.d.flip = if sys::animations() { 1.0 } else { 0.0 };
         // Il prossimo giro cade appena dopo lo scatto del secondo, così l'orologio non ne salta nessuno.
-        unsafe { SetTimer(Some(self.hwnd), 1, 1020 - GetLocalTime().wMilliseconds as u32, None); }
+        sys::timer(self.hwnd, TICK, 1020 - sys::now().wMilliseconds as u32);
         self.hist.push(&self.d);
         self.hist.rhythm(&frames);
         self.win.push(&self.d);
@@ -200,7 +163,7 @@ impl App {
         if self.cfg.updates && !self.ui.managed && self.play.is_none() && self.ticks > 20 { self.updater.check(self.cfg.checked) }
         let (seen, done) = self.updater.listen(&self.cfg.skip);
         if seen == Some(true) { self.cfg.checked = update::today(); self.save() }
-        if done { unsafe { let _ = PostMessageW(Some(self.hwnd), WM_RESTART, WPARAM(0), LPARAM(0)); } }
+        if done { sys::post(self.hwnd, Note::Restart) }
         if seen.is_some() { self.tell() }
     }
     /// Porta nel pannello quello che si sa della versione nuova; la prima volta lo dice anche con una notifica.
@@ -209,11 +172,12 @@ impl App {
         self.ui.news = self.updater.news.as_ref().map(|n| (n.version.clone(), self.updater.step));
         self.ui.tag = self.ui.news.as_ref().map(|n| lang::put(K::NewVersion, &n.0)).unwrap_or_default();
         if self.ui.news.is_none() { if self.ui.page == Page::News { self.ui.page = Page::Main } }
-        else if first { unsafe { let _ = PostMessageW(Some(self.hwnd), WM_NEWS, WPARAM(0), LPARAM(0)); } }
+        else if first { sys::post(self.hwnd, Note::News) }
         self.repaint();
     }
-    fn fall(&mut self) { self.flip = Some(Instant::now()); unsafe { SetTimer(Some(self.hwnd), 2, 15, None); } }
-    fn repaint(&self) { if self.panel_open() { unsafe { let _ = InvalidateRect(Some(self.panel), None, false); } } }
+    fn fall(&mut self) { self.flip = Some(Instant::now()); sys::timer(self.hwnd, FALL, 15) }
+    fn repaint(&self) { if self.panel_open() { self.redraw() } }
+    fn redraw(&self) { sys::redraw(self.panel) }
     /// Timer, sveglia e suono delle palette.
     fn time(&mut self) {
         let (now, t) = (Instant::now(), self.d.time);
@@ -239,22 +203,22 @@ impl App {
         self.d.ring = self.clock.ringing();
         self.ui.run = if self.clock.running() { Run::On } else if self.clock.paused() { Run::Paused } else { Run::Idle };
     }
-    fn panel_open(&self) -> bool { unsafe { IsWindowVisible(self.panel).as_bool() && !IsIconic(self.panel).as_bool() } }
+    fn panel_open(&self) -> bool { sys::visible(self.panel) && !sys::iconic(self.panel) }
     /// Un fotogramma del ribaltamento: si rifanno solo le palette che cambiano, poi il timer si spegne fino al prossimo scatto.
     fn animate(&mut self) {
         let left = self.flip.map_or(0.0, |t| 1.0 - t.elapsed().as_secs_f32() * 1000.0 / FLIP).max(0.0);
         (self.d.flip, self.s.flip) = (left, left);
         if self.shown {
             let draw = || if self.expanded { ui::expanded(&self.g, &self.make_view(None, false)) } else { ui::compact(&self.g, &self.cfg, &self.s, &self.prev) };
-            // Windows vuole un riquadro solo: quello che li contiene tutti.
-            if let Some(r) = self.g.redo(draw).into_iter().reduce(|a, b| { let (x, y) = (a[0].min(b[0]), a[1].min(b[1])); [x, y, (a[0] + a[2]).max(b[0] + b[2]) - x, (a[1] + a[3]).max(b[1] + b[3]) - y] }) { self.show_overlay(Some(r)) }
+            // Si copia un riquadro solo: quello che li contiene tutti.
+            if let Some(r) = self.g.redo(draw).into_iter().reduce(|a, b| { let (x, y) = (a[0].min(b[0]), a[1].min(b[1])); [x, y, (a[0] + a[2]).max(b[0] + b[2]) - x, (a[1] + a[3]).max(b[1] + b[3]) - y] }) { sys::present(self.hwnd, &self.g, self.at, Some(r)) }
         }
         self.animate_panel();
         if left > 0.0 { return }
         self.flip = None;
-        unsafe { let _ = KillTimer(Some(self.hwnd), 2); }
+        sys::stop(self.hwnd, FALL);
         // Timer scaduto: le palette continuano a girare finché dura il finale.
-        if self.clock.ringing() && animations() {
+        if self.clock.ringing() && sys::animations() {
             self.time_state();
             (self.d.flip, self.s.flip, self.s.digits) = (1.0, 1.0, self.d.digits);
             self.draw_overlay(true);
@@ -265,32 +229,28 @@ impl App {
     fn animate_panel(&self) {
         if !self.panel_open() { return }
         let Some(g) = &self.pg else { return };
-        let mut r = RECT::default();
-        unsafe { let _ = GetClientRect(self.panel, &mut r); }
+        let (w, h) = sys::size(self.panel);
         // Finestra appena ridimensionata: ci pensa il disegno completo.
-        if (r.right, r.bottom) != (g.w, g.h) { return }
-        let ((ses, live), s) = (self.view(), panel_scale(self.panel, r.right as f32, r.bottom as f32));
-        let parts = g.redo(|| { panel::panel(g, &self.make_view(ses.as_ref(), live), r.right as f32 / s, r.bottom as f32 / s); });
-        unsafe { let dc = GetDC(Some(self.panel)); for [x, y, w, h] in parts { let _ = BitBlt(dc, x, y, w, h, Some(g.dc), x, y, SRCCOPY); } ReleaseDC(Some(self.panel), dc); }
+        if (w, h) != (g.w, g.h) { return }
+        let ((ses, live), s) = (self.view(), panel_scale(self.panel, w, h));
+        let parts = g.redo(|| { panel::panel(g, &self.make_view(ses.as_ref(), live), w as f32 / s, h as f32 / s); });
+        sys::blit(self.panel, g, Point::default(), &parts);
     }
     fn find_game(&mut self) {
-        unsafe {
-            let w = GetForegroundWindow();
-            let mut pid = 0;
-            GetWindowThreadProcessId(w, Some(&mut pid));
-            self.game = None;
-            self.front = 0;
-            if pid == 0 { return }
-            if self.seen.0 != pid { self.seen = (pid, exe_name(pid).is_some_and(|n| !NOT_GAMES.contains(&n.as_str()))) }
-            if !self.seen.1 { return }
-            let m = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
-            let (s, mut r) = (monitor(m).0, RECT::default());
-            if GetWindowRect(w, &mut r).is_ok() && r.left <= s.left && r.top <= s.top && r.right >= s.right && r.bottom >= s.bottom { self.game = Some(m) }
-            else if desktop_class(&class_name(w)) { return }
-            else if self.steady.0 == pid && self.steady.1 >= STEADY { self.game = Some(m) }
-            self.front = pid;
-            if fps::target() != pid { fps::set_target(pid); self.meter.reset() }
-        }
+        let w = sys::front();
+        let pid = sys::pid(w);
+        self.game = None;
+        self.front = 0;
+        if pid == 0 { return }
+        if self.seen.0 != pid { self.seen = (pid, exe_name(pid).is_some_and(|n| !sys::NOT_GAMES.contains(&n.as_str()))) }
+        if !self.seen.1 { return }
+        let m = sys::screen_of(w);
+        if sys::covers(w, m) { self.game = Some(m) }
+        else if sys::desktop_class(&sys::class_name(w)) { return }
+        else if self.steady.0 == pid && self.steady.1 >= STEADY { self.game = Some(m) }
+        self.front = pid;
+        sys::watch(w);
+        if fps::target() != pid { fps::set_target(pid); self.meter.reset() }
     }
     /// Inizia, segue e chiude la partita: comincia con i primi fotogrammi del gioco e finisce quando il suo programma si chiude.
     fn record(&mut self, frames: &[f32]) {
@@ -298,7 +258,7 @@ impl App {
         let pid = fps::target();
         let gaming = self.game.is_some() && self.d.fps.is_some();
         // La cartolina compare solo quando il gioco si chiude davvero, non passando a un altro programma.
-        if let Some(p) = &self.play { let ended = !alive(p.pid); if ended || (gaming && p.pid != pid) { self.finish(ended) } }
+        if let Some(p) = &self.play { let ended = !sys::alive(p.pid); if ended || (gaming && p.pid != pid) { self.finish(ended) } }
         if gaming {
             if self.play.is_none() { self.begin(pid) }
             if let Some(r) = &mut self.rec { r.add(&self.d, frames) }
@@ -311,13 +271,13 @@ impl App {
         }
         // Il traffico si segue solo durante una partita, e solo se il ping si vuole vedere.
         let online = self.play.is_some() && (self.cfg.show[PING] || (self.cfg.alerts && self.cfg.alert[5].0));
-        if online != self.online { self.online = online; fps::network(online); if !online { self.net.reset() } }
+        if online != self.online { self.online = online; sys::frames::network(online); if !online { self.net.reset() } }
     }
     fn begin(&mut self, pid: u32) {
-        let path = exe_path(pid).unwrap_or_default();
+        let path = sys::exe_path(pid).unwrap_or_default();
         let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         let (tx, rx) = std::sync::mpsc::channel();
-        let title = title(unsafe { GetForegroundWindow() });
+        let title = sys::title(sys::front());
         let _ = std::thread::Builder::new().name("gioco".into()).spawn(move || { let _ = tx.send(game::identify(&path, &title)); });
         let exe = stem.to_lowercase();
         if let Some(c) = Config::load_profile(&exe) { self.base = self.cfg.clone(); self.cfg.look(&c) } else { self.base = self.cfg.clone() }
@@ -329,7 +289,7 @@ impl App {
     fn dress(&mut self) {
         self.ui.game = self.play.as_ref().map(|p| p.name.clone()).unwrap_or_default();
         self.cfg.game = self.play.as_ref().and_then(|p| p.tints).map(|t| game::palettes(&t, &self.cfg.colors));
-        caption(self.panel, self.cfg.palette());
+        sys::caption(self.panel, self.cfg.palette());
         self.refresh();
     }
     /// Fine della partita: si salva se è durata almeno un minuto e si torna all'aspetto generale.
@@ -341,29 +301,22 @@ impl App {
         self.log.add(Summary { look, ..r.summary() }, true);
         if show && self.cfg.card {
             (self.ui.open, self.ui.style, self.ui.copied, self.ui.ended) = (Some(0), self.cfg.theme, false, true);
-            unsafe { let _ = PostMessageW(Some(self.hwnd), WM_OPEN, WPARAM(1), LPARAM(0)); }
+            sys::post(self.hwnd, Note::Card);
         }
     }
 
     /// Schermo del gioco, o il principale.
-    fn home(&self) -> HMONITOR { self.game.unwrap_or_else(|| unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) }) }
+    fn home(&self) -> Screen { self.game.unwrap_or_else(sys::primary) }
     /// Schermo della HUD: quello scelto, finché è collegato.
-    fn screen(&self) -> (RECT, f32) { monitor(self.cfg.screen.and_then(|[x, y]| screen_at(POINT { x, y })).unwrap_or_else(|| self.home())) }
+    fn screen(&self) -> (Rect, f32) { sys::monitor(self.cfg.screen.and_then(|[x, y]| sys::screen_at(Point { x, y })).unwrap_or_else(|| self.home())) }
     /// La HUD si può afferrare solo quando il pannello è in primo piano: in gioco i clic la attraversano sempre.
-    fn grab(&mut self) {
-        unsafe {
-            let on = GetForegroundWindow() == self.panel && IsWindowVisible(self.panel).as_bool();
-            let (old, t) = (GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE), WS_EX_TRANSPARENT.0 as isize);
-            let new = if on { old & !t } else { old | t };
-            if new != old { SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, new); }
-        }
-    }
+    fn grab(&mut self) { sys::grab(self.hwnd, sys::visible(self.panel) && sys::front() == self.panel) }
     /// Sposta la HUD tenendo il punto afferrato sotto il mouse (coordinate dello schermo).
-    fn drag_to(&mut self, p: POINT) {
+    fn drag_to(&mut self, p: Point) {
         let Some(o) = self.drag else { return };
         // Il mouse è passato su un altro schermo: la HUD lo segue.
-        if let Some(m) = screen_at(p) {
-            let r = monitor(m).0;
+        if let Some(m) = sys::screen_at(p) {
+            let r = sys::monitor(m).0;
             let new = (m != self.home()).then_some([(r.left + r.right) / 2, (r.top + r.bottom) / 2]);
             if new != self.cfg.screen { self.cfg.screen = new; self.refresh() }
         }
@@ -373,29 +326,30 @@ impl App {
         let new = [x.unwrap_or(self.cfg.pos[0]), y.unwrap_or(self.cfg.pos[1])];
         if new != self.cfg.pos { self.cfg.pos = new; self.refresh() }
     }
-    fn slide_to(&mut self, l: LPARAM) {
+    /// Il trascinamento è finito: ora si salva.
+    fn dropped(&mut self) { if self.drag.take().is_some() { self.save() } }
+    fn slide_to(&mut self, p: Point) {
         let Some((i, r)) = self.slide else { return };
         let (lo, hi, step) = SLIDERS[i];
-        let t = ((self.mouse(l).0 - r[0] - panel::THUMB / 2.0) / (r[2] - panel::THUMB)).clamp(0.0, 1.0);
+        let t = ((self.mouse(p).0 - r[0] - panel::THUMB / 2.0) / (r[2] - panel::THUMB)).clamp(0.0, 1.0);
         let v = ((lo as f32 + t * (hi - lo) as f32) / step as f32).round() as u32 * step;
         if v != self.cfg.slider(i) { self.cfg.set_slider(i, v); self.refresh() }
     }
-    fn unbind(&self) { for i in 0..4 { unsafe { let _ = UnregisterHotKey(Some(self.hwnd), i); } } }
+    fn unbind(&self) { for i in 0..4 { sys::unbind(self.hwnd, i) } }
     fn bind(&mut self) {
         self.unbind();
         self.capture = None;
-        self.busy = self.cfg.keys.iter().enumerate().filter(|(i, k)| unsafe { RegisterHotKey(Some(self.hwnd), *i as i32, HOT_KEY_MODIFIERS(k.0) | MOD_NOREPEAT, k.1).is_err() }).map(|x| *x.1).collect();
-        unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
+        self.busy = self.cfg.keys.iter().enumerate().filter(|(i, k)| !sys::bind(self.hwnd, *i, **k)).map(|x| *x.1).collect();
+        self.redraw();
     }
     /// Tasto premuto durante la scelta di una scorciatoia: quelli non adatti si ignorano, quelli già di un altro comando si segnalano.
     fn captured(&mut self, k: u32) {
         let Some(i) = self.capture.map(|c| c.slot) else { return };
-        if k == VK_ESCAPE.0 as u32 { return self.bind() }
-        let down = |v: VIRTUAL_KEY, m| if unsafe { GetKeyState(v.0 as i32) } < 0 { m } else { 0 };
-        let Some(key) = complete_key((down(VK_MENU, ALT) | down(VK_CONTROL, CTRL) | down(VK_SHIFT, SHIFT), k)) else { return };
+        if k == ESC { return self.bind() }
+        let Some(key) = complete_key((sys::mods(), k)) else { return };
         if self.cfg.keys.iter().enumerate().any(|(j, x)| j != i && *x == key) {
             self.capture = Some(ui::Capture { slot: i, left: CAPTURE_SECS, taken: Some(key) });
-            unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
+            self.redraw();
             return
         }
         self.cfg.keys[i] = key;
@@ -415,83 +369,60 @@ impl App {
     fn copy_card(&self) -> Result<()> {
         let Some(s) = self.ui.open.and_then(|i| self.log.0.get(i)) else { return Ok(()) };
         let (mut g, t) = (Gfx::new(&self.res)?, self.ui.style);
-        const K: i32 = 3;
-        let (w, h) = (card::CARD.0 as i32 * K, card::CARD.1 as i32 * K);
-        g.begin(w, h, K as f32)?;
+        const K: f32 = 3.0;
+        g.begin((card::CARD.0 * K) as i32, (card::CARD.1 * K) as i32, K)?;
+
         card::card(&g, t, &self.cfg.colors[t as usize], self.cfg.solid && t == Theme::Solari, s, 0.0, 0.0, card::CARD.0);
         g.end()?;
-        let head = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: h, biPlanes: 1, biBitCount: 32, biSizeImage: (w * h * 4) as u32, ..Default::default() };
-        unsafe {
-            let (n, row) = (size_of::<BITMAPINFOHEADER>(), w as usize * 4);
-            let m = GlobalAlloc(GMEM_MOVEABLE, n + row * h as usize)?;
-            let p = GlobalLock(m) as *mut u8;
-            std::ptr::copy_nonoverlapping(&head as *const _ as *const u8, p, n);
-            // Negli appunti le immagini vanno dal basso verso l'alto.
-            for (i, line) in g.pixels().chunks_exact(row).rev().enumerate() { std::ptr::copy_nonoverlapping(line.as_ptr(), p.add(n + i * row), row) }
-            let _ = GlobalUnlock(m);
-            OpenClipboard(Some(self.hwnd))?;
-            let r = EmptyClipboard().and_then(|_| SetClipboardData(CF_DIB.0 as u32, Some(HANDLE(m.0))));
-            let _ = CloseClipboard();
-            r.map(|_| ())
-        }
+        sys::copy_image(self.hwnd, &g)
     }
 
     fn draw_overlay(&mut self, force: bool) {
-        let on = self.saver.is_none() && self.visible && (!self.cfg.only_game || self.game.is_some() || unsafe { IsWindowVisible(self.panel).as_bool() });
+        let on = self.saver.is_none() && self.visible && (!self.cfg.only_game || self.game.is_some() || sys::visible(self.panel));
         let (lw, lh) = if self.expanded { ui::expanded_size(&self.cfg, &self.s) } else { ui::compact_size(&self.g, &self.cfg, &self.s) };
-        unsafe {
-            if !on || lw == 0.0 { self.g.still(); if self.shown { let _ = ShowWindow(self.hwnd, SW_HIDE); self.shown = false; } return }
-            let (r, dpi) = self.screen();
-            let (mw, mh) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
-            let margin = 24.0 * dpi;
-            let s = (dpi * self.cfg.scale as f32 / 100.0).min((mw - margin * 2.0) / lw).min((mh - margin * 2.0) / lh);
-            let (w, h) = ((lw * s).round() as i32, (lh * s).round() as i32);
-            let x = r.left + put(self.cfg.pos[0], mw - w as f32, margin) as i32;
-            let y = r.top + put(self.cfg.pos[1], mh - h as f32, margin) as i32;
-            // Alcuni giochi si rimettono in cima: si riafferma la posizione senza ridisegnare.
-            let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            let key = if self.expanded { String::new() } else { format!("{x},{y},{w},{h};{}", ui::compact_key(&self.cfg, &self.s)) };
-            if !force && self.shown && !self.expanded && key == self.key { self.g.still(); return }
-            self.key = key;
-            if self.g.begin(w, h, s).is_err() { return }
-            if self.expanded { ui::expanded(&self.g, &self.make_view(None, false)) } else { ui::compact(&self.g, &self.cfg, &self.s, &self.prev) }
-            if self.g.end().is_err() { return }
-            self.at = POINT { x, y };
-            self.show_overlay(None);
-            if !self.shown { let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE); self.shown = true; }
-        }
-    }
-    /// Porta sullo schermo il disegno della HUD, tutto o solo la parte cambiata.
-    fn show_overlay(&self, part: Option<[i32; 4]>) {
-        let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-        let (size, from, dirty) = (SIZE { cx: self.g.w, cy: self.g.h }, POINT::default(), part.map(|[x, y, w, h]| RECT { left: x, top: y, right: x + w, bottom: y + h }));
-        let i = UPDATELAYEREDWINDOWINFO { cbSize: size_of::<UPDATELAYEREDWINDOWINFO>() as u32, pptDst: &self.at, psize: &size, hdcSrc: self.g.dc, pptSrc: &from, pblend: &b, dwFlags: ULW_ALPHA, prcDirty: dirty.as_ref().map_or(std::ptr::null(), |r| r), ..Default::default() };
-        unsafe { let _ = UpdateLayeredWindowIndirect(self.hwnd, &i); }
+        if !on || lw == 0.0 { self.g.still(); if self.shown { sys::hide(self.hwnd); self.shown = false } return }
+        let (r, dpi) = self.screen();
+        let (mw, mh) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+        let margin = 24.0 * dpi;
+        let s = (dpi * self.cfg.scale as f32 / 100.0).min((mw - margin * 2.0) / lw).min((mh - margin * 2.0) / lh);
+        let (w, h) = ((lw * s).round() as i32, (lh * s).round() as i32);
+        let x = r.left + put(self.cfg.pos[0], mw - w as f32, margin) as i32;
+        let y = r.top + put(self.cfg.pos[1], mh - h as f32, margin) as i32;
+        sys::on_top(self.hwnd);
+        let key = if self.expanded { String::new() } else { format!("{x},{y},{w},{h};{}", ui::compact_key(&self.cfg, &self.s)) };
+        if !force && self.shown && !self.expanded && key == self.key { self.g.still(); return }
+        self.key = key;
+        if self.g.begin(w, h, s).is_err() { return }
+        if self.expanded { ui::expanded(&self.g, &self.make_view(None, false)) } else { ui::compact(&self.g, &self.cfg, &self.s, &self.prev) }
+        if self.g.end().is_err() { return }
+        self.at = Point { x, y };
+        sys::present(self.hwnd, &self.g, self.at, None);
+        if !self.shown { sys::show(self.hwnd); self.shown = true }
     }
     fn make_view<'a>(&'a self, ses: Option<&'a Summary>, live: bool) -> View<'a> {
         View { cfg: &self.cfg, d: &self.s, old: &self.prev, hist: &self.hist, ses, live, log: &self.log.0, ui: &self.ui, note: self.note(), busy_keys: &self.busy, capture: self.capture, auto: self.auto, hover: self.hover, focus: self.focus }
     }
-    fn paint_panel(&mut self, dc: HDC) {
-        let mut r = RECT::default();
-        unsafe { let _ = GetClientRect(self.panel, &mut r); }
-        let s = panel_scale(self.panel, r.right as f32, r.bottom as f32);
-        let mut g = match self.pg.take() { Some(g) => g, None => match Gfx::new(&self.res) { Ok(g) => g, Err(_) => return } };
-        if g.begin(r.right, r.bottom, s).is_err() { return }
+    /// Ridisegna il pannello in `pg`; `false` se non ci riesce.
+    fn paint_panel(&mut self) -> bool {
+        let (w, h) = sys::size(self.panel);
+        let s = panel_scale(self.panel, w, h);
+        let mut g = match self.pg.take() { Some(g) => g, None => match Gfx::new(&self.res) { Ok(g) => g, Err(_) => return false } };
+        if g.begin(w, h, s).is_err() { return false }
         let (ses, live) = self.view();
-        let hits = panel::panel(&g, &self.make_view(ses.as_ref(), live), r.right as f32 / s, r.bottom as f32 / s);
-        if g.end().is_ok() { unsafe { let _ = BitBlt(dc, 0, 0, r.right, r.bottom, Some(g.dc), 0, 0, SRCCOPY); } }
+        let hits = panel::panel(&g, &self.make_view(ses.as_ref(), live), w as f32 / s, h as f32 / s);
+        let ok = g.end().is_ok();
         self.hits = hits;
         self.pg = Some(g);
+        ok
     }
     /// Posizione del mouse nel pannello, in unità logiche.
-    fn mouse(&self, l: LPARAM) -> (f32, f32) {
-        let mut r = RECT::default();
-        unsafe { let _ = GetClientRect(self.panel, &mut r); }
-        let s = panel_scale(self.panel, r.right as f32, r.bottom as f32);
-        ((l.0 & 0xffff) as i16 as f32 / s, (l.0 >> 16 & 0xffff) as i16 as f32 / s)
+    fn mouse(&self, p: Point) -> (f32, f32) {
+        let (w, h) = sys::size(self.panel);
+        let s = panel_scale(self.panel, w, h);
+        (p.x as f32 / s, p.y as f32 / s)
     }
-    fn hit(&self, l: LPARAM) -> Option<Hit> {
-        let (x, y) = self.mouse(l);
+    fn hit(&self, p: Point) -> Option<Hit> {
+        let (x, y) = self.mouse(p);
         self.hits.iter().find(|(r, _)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]).copied()
     }
     fn changed(&mut self) {
@@ -508,7 +439,7 @@ impl App {
         self.s = self.win.mean(&self.d, self.cfg.secs());
         self.prev = self.s.clone();
         self.draw_overlay(true);
-        unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
+        self.redraw();
     }
     /// Applica una scelta; restituisce ciò che va fatto fuori dallo stato (finestre di sistema).
     fn act(&mut self, a: Act) -> Option<Act> {
@@ -557,7 +488,7 @@ impl App {
                 match a {
                     Act::Tab(i) => (self.ui.tab, self.ui.pick) = (i, None),
                     Act::Open(i) => (self.ui.open, self.ui.style, self.ui.copied, self.ui.ended) = (Some(i), self.cfg.theme, false, false),
-                    Act::Saver => (self.ui.page, self.ui.off) = (Page::Saver, idle::screen_off()),
+                    Act::Saver => (self.ui.page, self.ui.off) = (Page::Saver, sys::power::screen_off()),
                     Act::News => self.ui.page = Page::News,
                     Act::Scroll(down) => self.ui.from = if down { (self.ui.from + 5).min(self.log.0.len().saturating_sub(5)) } else { self.ui.from.saturating_sub(5) },
                     Act::Style(t) => (self.ui.style, self.ui.copied) = (t, false),
@@ -595,11 +526,11 @@ impl App {
                 // Durante la scelta le scorciatoie attuali sono sospese, così si possono ripremere.
                 self.unbind();
                 self.capture = Some(ui::Capture { slot: i, left: CAPTURE_SECS, taken: None });
-                unsafe { let _ = InvalidateRect(Some(self.panel), None, false); }
+                self.redraw();
                 return None;
             }
             Act::Startup if self.demo.is_some() => return None,
-            Act::Admin | Act::Driver | Act::Startup | Act::Lang | Act::Run(_) | Act::Try | Act::Whats => return Some(a),
+            Act::Admin | Act::Driver | Act::Quit | Act::Startup | Act::Lang | Act::Run(_) | Act::Try | Act::Whats => return Some(a),
         }
         self.changed();
         None
@@ -614,66 +545,28 @@ fn turn(v: u32, step: u32, up: bool, max: u32) -> u32 {
     // Dopo le 19 la seconda cifra delle ore si ferma a 3.
     if v < max { v } else { v % 60 + (max / 60 - 1) * 60 }
 }
-/// Rispetta l'impostazione di Windows che spegne le animazioni.
-fn animations() -> bool {
-    let mut on = BOOL(1);
-    unsafe { let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as _), Default::default()); }
-    on.as_bool()
-}
-/// Scala del pannello: DPI del monitor, ridotta se la finestra è più piccola del minimo.
-fn panel_scale(h: HWND, w: f32, ht: f32) -> f32 { (unsafe { GetDpiForWindow(h) } as f32 / 96.0).min(w / panel::PANEL_MIN.0).min(ht / panel::PANEL_MIN.1).max(0.2) }
-
-fn caption(h: HWND, p: &Palette) {
-    let bgr = |c: u32| (c & 0xff) << 16 | c & 0xff00 | c >> 16;
-    unsafe {
-        for (k, v) in [(DWMWA_CAPTION_COLOR, bgr(p[BG])), (DWMWA_TEXT_COLOR, bgr(ui::ink(p[BG])))] { let _ = DwmSetWindowAttribute(h, k, &v as *const _ as _, 4); }
-    }
+/// Scala del pannello: ingrandimento dello schermo, ridotto se la finestra è più piccola del minimo.
+fn panel_scale(h: Win, w: i32, ht: i32) -> f32 { sys::dpi(h).min(w as f32 / panel::PANEL_MIN.0).min(ht as f32 / panel::PANEL_MIN.1).max(0.2) }
+/// Dove si apre il pannello la prima volta: al centro dello schermo, poco più in alto. `bar` è l'altezza della barra del titolo, se fa parte della finestra.
+fn panel_place((r, dpi): (Rect, f32), bar: f32) -> [i32; 4] {
+    let (w, h) = (((panel::PANEL.0 * dpi) as i32).min(r.right - 80), ((panel::PANEL.1 * dpi + bar * dpi) as i32).min(r.bottom - 100));
+    [(r.right - w) / 2, ((r.bottom - h) / 2 - 20).max(0), w, h]
 }
 
-/// `quiet`: la cartolina di fine partita si mostra senza togliere la tastiera a ciò che si sta facendo.
-fn show_panel(quiet: bool) {
-    let Some(h) = app(|a| a.panel) else { return };
-    unsafe {
-        if quiet {
-            let _ = ShowWindow(h, if IsIconic(h).as_bool() { SW_SHOWNOACTIVATE } else { SW_SHOWNA });
-            for on in [HWND_TOPMOST, HWND_NOTOPMOST] { let _ = SetWindowPos(h, Some(on), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
-            let _ = InvalidateRect(Some(h), None, false);
-            return
-        }
-        if !IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_SHOWNORMAL); } else if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_RESTORE); }
-        let _ = SetForegroundWindow(h);
-    }
-}
-fn as_admin(args: PCWSTR) {
-    let exe: Vec<u16> = std::env::current_exe().unwrap_or_default().to_string_lossy().encode_utf16().chain([0]).collect();
-    unsafe { if ShellExecuteW(None, w!("runas"), PCWSTR(exe.as_ptr()), args, None, SW_SHOWNORMAL).0 as isize > 32 { PostQuitMessage(0) } }
-}
-fn set_startup(on: bool) {
-    let r = startup::set(on);
-    let h = app(|a| { a.auto = startup::is_on(); unsafe { let _ = InvalidateRect(Some(a.panel), None, false); } a.panel });
-    if let Err(e) = r { unsafe { MessageBoxW(h, &HSTRING::from(format!("{}\n{e}", tr(K::StartupError))), w!("HUD"), MB_OK | MB_ICONWARNING); } }
-}
+// ---------- comandi ----------
 fn do_act(a: Act) {
     match app(|s| s.act(a)).flatten() {
-        Some(Act::Lang) => choose_lang(),
-        // Dal pannello il comando "pannello" può solo chiuderlo.
-        Some(Act::Run(3)) => if let Some(h) = app(|a| a.panel) { unsafe { SendMessageW(h, WM_CLOSE, None, None); } },
-        Some(Act::Run(i)) => hotkey(i),
-        Some(Act::Admin) => as_admin(w!("--riavvio")),
-        Some(Act::Startup) => {
-            let Some((on, admin)) = app(|s| (s.auto, s.sensors.admin)) else { return };
-            // Senza permessi si riparte come amministratore e la scelta si applica lì.
-            if admin { set_startup(!on) } else { as_admin(if on { w!("--riavvio --avvio-no") } else { w!("--riavvio --avvio-si") }) }
-        }
-        Some(Act::Try) => idle::open(true),
-        Some(Act::Whats) => if let Some(v) = app(|a| a.ui.news.as_ref().map(|n| n.0.clone())).flatten() { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(update::page(&v)), None, None, SW_SHOWNORMAL); } },
-        // Installazione ufficiale con winget, in una finestra visibile; se winget manca si apre il sito.
-        Some(Act::Driver) => unsafe {
-            if ShellExecuteW(None, w!("open"), w!("winget.exe"), w!("install --id namazso.PawnIO --exact --source winget"), None, SW_SHOWNORMAL).0 as isize <= 32 {
-                ShellExecuteW(None, w!("open"), w!("https://pawnio.eu"), None, None, SW_SHOWNORMAL);
-            }
+        Some(Act::Lang) => if let Some((h, now)) = app(|a| (a.panel, a.cfg.lang)) {
+            sys::menu(h, &lang::LANGS.map(|l| l.1), Some(now), |i| { app(|a| { a.cfg.lang = i; lang::set(i); a.changed(); a.tell() }); })
         },
-        _ => {}
+        // Dal pannello il comando "pannello" può solo chiuderlo.
+        Some(Act::Run(3)) => close_panel(),
+        Some(Act::Run(i)) => hotkey(i),
+        Some(Act::Try) => idle::open(true),
+        Some(Act::Quit) => sys::quit(),
+        Some(Act::Whats) => if let Some(v) = app(|a| a.ui.news.as_ref().map(|n| n.0.clone())).flatten() { sys::browse(&update::page(&v)) },
+        Some(a) => sys::act(a),
+        None => {}
     }
 }
 fn hotkey(i: usize) {
@@ -681,230 +574,139 @@ fn hotkey(i: usize) {
         0 => { app(|a| { a.cfg.theme = THEMES[(a.cfg.theme as usize + 1) % 3]; a.changed() }); }
         1 => { app(|a| { a.expanded ^= true; a.visible = true; a.draw_overlay(true) }); }
         2 => { app(|a| { a.visible ^= true; a.draw_overlay(true) }); }
-        _ => {
-            let Some(h) = app(|a| a.panel) else { return };
-            if unsafe { IsWindowVisible(h).as_bool() && GetForegroundWindow() == h } { unsafe { SendMessageW(h, WM_CLOSE, None, None); } } else { show_panel(false) }
-        }
+        _ => if app(|a| sys::visible(a.panel) && sys::front() == a.panel) == Some(true) { close_panel() } else { sys::show_panel(false) }
     }
+}
+/// Menu dell'icona accanto all'orologio.
+fn tray_menu() {
+    let Some(h) = app(|a| a.hwnd) else { return };
+    sys::menu(h, &[K::MenuTheme, K::MenuExpand, K::MenuHide, K::Panel, K::Saver, K::Quit].map(tr), None, |i| match i { 4 => idle::open(true), 5 => sys::quit(), i => hotkey(i) })
 }
 /// Aggiornamento riuscito: parte la versione nuova, che aspetta la chiusura di questa.
 fn restart() {
-    let ok = std::env::current_exe().is_ok_and(|p| std::process::Command::new(p).arg("--riavvio").spawn().is_ok());
-    if ok { unsafe { PostQuitMessage(0) } }
+    let ok = update::me().is_some_and(|p| std::process::Command::new(p).arg("--riavvio").spawn().is_ok());
+    if ok { sys::quit() }
 }
-fn tray(h: HWND, icon: HICON, op: NOTIFY_ICON_MESSAGE, say: &str) {
-    let mut n = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: h, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: WM_TRAY, hIcon: icon, ..Default::default() };
-    for (i, c) in "HUD".encode_utf16().enumerate() { n.szTip[i] = c }
-    if !say.is_empty() {
-        n.uFlags |= NIF_INFO;
-        for (i, c) in "Minimal Rust HUD".encode_utf16().enumerate() { n.szInfoTitle[i] = c }
-        for (i, c) in say.encode_utf16().take(120).enumerate() { n.szInfo[i] = c }
-    }
-    unsafe { let _ = Shell_NotifyIconW(op, &n); }
-}
-/// Elenco delle lingue sotto il mouse, con il segno su quella in uso.
-fn choose_lang() {
-    let Some((h, now)) = app(|a| (a.panel, a.cfg.lang)) else { return };
-    unsafe {
-        let Ok(m) = CreatePopupMenu() else { return };
-        for (i, l) in lang::LANGS.iter().enumerate() { let _ = AppendMenuW(m, if i == now { MF_STRING | MF_CHECKED } else { MF_STRING }, i + 1, &HSTRING::from(l.1)); }
-        let mut p = POINT::default();
-        let _ = GetCursorPos(&mut p);
-        let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, None, h, None).0;
-        let _ = DestroyMenu(m);
-        if r > 0 { app(|a| { a.cfg.lang = r as usize - 1; lang::set(a.cfg.lang); a.changed(); a.tell() }); }
+fn heed(n: Note) {
+    match n {
+        Note::Open => sys::show_panel(false),
+        Note::Card => sys::show_panel(true),
+        Note::Saver => idle::open(true),
+        Note::News => if let Some((h, s)) = app(|a| (a.hwnd, a.ui.tag.clone())) { sys::notify(h, &s) },
+        Note::Restart => restart(),
+        Note::Grab => { app(|a| a.grab()); }
     }
 }
-fn menu(h: HWND) {
-    unsafe {
-        let Ok(m) = CreatePopupMenu() else { return };
-        for (i, s) in [K::MenuTheme, K::MenuExpand, K::MenuHide, K::Panel, K::Saver, K::Quit].into_iter().enumerate() { let _ = AppendMenuW(m, MF_STRING, i + 1, &HSTRING::from(tr(s))); }
-        let mut p = POINT::default();
-        let _ = GetCursorPos(&mut p);
-        let _ = SetForegroundWindow(h);
-        let r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, None, h, None).0;
-        let _ = DestroyMenu(m);
-        match r { 0 => {} 5 => idle::open(true), 6 => PostQuitMessage(0), i => hotkey(i as usize - 1) }
+/// Un timer è scattato.
+fn beat(id: usize) {
+    match id {
+        FALL => { app(|a| a.animate()); }
+        SPIN => { app(|a| a.spin_saver()); }
+        _ => { app(|a| a.tick()); if let Some(n) = app(|a| a.wait()).flatten() { idle::go(n) } }
     }
 }
 
-fn point(l: LPARAM) -> POINT { POINT { x: (l.0 & 0xffff) as i16 as i32, y: (l.0 >> 16 & 0xffff) as i16 as i32 } }
-
-unsafe extern "system" fn overlay_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    match msg {
-        WM_TIMER => match w.0 {
-            2 => { app(|a| a.animate()); }
-            3 => { app(|a| a.spin_saver()); }
-            _ => { app(|a| a.tick()); if let Some(n) = app(|a| a.wait()).flatten() { idle::go(n) } }
-        },
-        WM_NEWS => { if let Some((i, s)) = app(|a| (a.icon, a.ui.tag.clone())) { tray(h, i, NIM_MODIFY, &s) } }
-        WM_RESTART => restart(),
-        WM_HOTKEY => hotkey(w.0),
-        // 0 il pannello, 1 la cartolina di fine partita, 2 il salvaschermo.
-        WM_OPEN => if w.0 == 2 { idle::open(true) } else { show_panel(w.0 == 1) },
-        WM_CLOSE => PostQuitMessage(0),
-        WM_TRAY => match l.0 as u32 { WM_LBUTTONUP => show_panel(false), WM_RBUTTONUP => menu(h), NIN_BALLOONUSERCLICK => { do_act(Act::News); show_panel(false) } _ => {} },
-        WM_LBUTTONDOWN => { SetCapture(h); app(|a| a.drag = Some(point(l))); }
-        WM_MOUSEMOVE => { let mut p = point(l); let _ = ClientToScreen(h, &mut p); app(|a| a.drag_to(p)); }
-        WM_LBUTTONUP => { let _ = ReleaseCapture(); }
-        WM_CAPTURECHANGED => { app(|a| if a.drag.take().is_some() { a.save() }); }
-        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_SETCURSOR => { if let Ok(c) = LoadCursorW(None, IDC_SIZEALL) { SetCursor(Some(c)); } return LRESULT(1) }
-        WM_DISPLAYCHANGE => { idle::heard(msg, w, l); app(|a| a.draw_overlay(true)); }
-        WM_POWERBROADCAST | WM_WTSSESSION_CHANGE => { idle::heard(msg, w, l); return LRESULT(1) }
-        WM_ENDSESSION if w.0 != 0 => { app(|a| a.finish(false)); fps::stop() }
-        _ => {
-            thread_local!(static TASKBAR: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
-            if msg == TASKBAR.with(|t| *t) { if let Some(i) = app(|a| a.icon) { tray(h, i, NIM_ADD, "") } }
-            return DefWindowProcW(h, msg, w, l);
-        }
+// ---------- mouse e tastiera nel pannello ----------
+/// Un clic; `true` se il mouse va seguito anche fuori dalla finestra.
+fn press(p: Point) -> bool {
+    // Ogni clic chiude la scelta in corso; sullo stesso pulsante la annulla e basta.
+    let was = app(|a| { a.focus = None; let c = a.capture.map(|c| c.slot); if c.is_some() { a.bind() } c }).flatten();
+    let mut hold = false;
+    match app(|a| a.hit(p)).flatten() {
+        Some((_, Act::Key(i))) if was == Some(i) => {}
+        Some((r, Act::Slide(i))) => { hold = true; app(|a| { a.slide = Some((i, r)); a.slide_to(p) }); }
+        Some((_, x)) => do_act(x),
+        None => {}
     }
-    LRESULT(0)
+    app(|a| a.redraw());
+    hold
+}
+fn moved(p: Point) {
+    app(|a| {
+        a.slide_to(p);
+        if a.slide.is_some() { return }
+        let n = a.hit(p).map(|h| h.1);
+        if n != a.hover { a.hover = n; a.redraw() }
+    });
+}
+fn released() { app(|a| if let Some((i, _)) = a.slide.take() { a.changed(); if i == 3 { a.sound.play(1) } }); }
+fn left() { app(|a| if a.hover.take().is_some() { a.redraw() }); }
+fn wheel(down: bool) { app(|a| if a.ui.tab == 3 && a.ui.open.is_none() && a.hits.iter().any(|h| matches!(h.1, Act::Scroll(_))) { a.act(Act::Scroll(down)); }); }
+/// Finestra lasciata a metà scelta: si tengono i tasti di prima.
+fn unfocused() { app(|a| if a.capture.is_some() { a.bind() }); }
+/// Un tasto premuto, con il codice che ha in Windows.
+fn typed(k: u32) {
+    if app(|a| { let c = a.capture.is_some(); if c { a.captured(k) } c }) == Some(true) { return }
+    match k {
+        // Tab, anche all'indietro.
+        0x09 => {
+            let back = sys::mods() & SHIFT != 0;
+            app(|a| { let n = a.hits.len().max(1); a.focus = Some(match a.focus { None => if back { n - 1 } else { 0 }, Some(i) => (i + if back { n - 1 } else { 1 }) % n }); a.redraw() });
+        }
+        // Invio e spazio.
+        0x0D | 0x20 => if let Some(Some(x)) = app(|a| a.focus.and_then(|i| a.hits.get(i)).map(|h| h.1)) { do_act(x) },
+        // Le frecce (sinistra, su, destra, giù) muovono il cursore selezionato con Tab.
+        0x25..=0x28 => { app(|a| if let Some((_, Act::Slide(i))) = a.focus.and_then(|f| a.hits.get(f).copied()) {
+            let (v, step) = (a.cfg.slider(i), SLIDERS[i].2);
+            a.cfg.set_slider(i, if k == 0x26 || k == 0x27 { v + step } else { v.saturating_sub(step) });
+            a.changed()
+        }); }
+        ESC => if app(|a| { let b = a.ui.open.take().is_some() || std::mem::take(&mut a.ui.page) != Page::Main || a.ui.pick.take().is_some() || a.ui.tool.take().is_some(); if b { a.redraw() } b }) != Some(true) { close_panel() },
+        _ => {}
+    }
+}
+/// Chiudere il pannello lo nasconde e ne libera la memoria; la HUD resta attiva.
+fn close_panel() {
+    let Some(h) = app(|a| a.panel) else { return };
+    sys::hide(h);
+    app(|a| { if a.capture.is_some() { a.bind() } a.pg = None; a.hover = None; a.focus = None; a.ui.open = None; a.ui.page = Page::Main; a.ui.pick = None; a.ui.tool = None });
 }
 
-unsafe extern "system" fn panel_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let redraw = || { let _ = InvalidateRect(Some(h), None, false); };
-    match msg {
-        WM_PAINT => {
-            let mut ps = PAINTSTRUCT::default();
-            let dc = BeginPaint(h, &mut ps);
-            app(|a| a.paint_panel(dc));
-            let _ = EndPaint(h, &ps);
-        }
-        WM_ERASEBKGND => return LRESULT(1),
-        WM_SIZE => redraw(),
-        WM_GETMINMAXINFO => { let m = &mut *(l.0 as *mut MINMAXINFO); m.ptMinTrackSize = POINT { x: 760, y: 560 } }
-        WM_DPICHANGED => { let r = &*(l.0 as *const RECT); let _ = SetWindowPos(h, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE); }
-        WM_MOUSEMOVE => {
-            let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
-            let _ = TrackMouseEvent(&mut t);
-            if app(|a| { a.slide_to(l); a.slide.is_some() }) == Some(true) { return LRESULT(0) }
-            if app(|a| { let n = a.hit(l).map(|h| h.1); let c = n != a.hover; a.hover = n; c }) == Some(true) { redraw() }
-        }
-        WM_MOUSELEAVE => { if app(|a| a.hover.take().is_some()) == Some(true) { redraw() } }
-        WM_SETCURSOR if l.0 & 0xffff == HTCLIENT as isize => {
-            let c = if app(|a| a.hover.is_some()) == Some(true) { IDC_HAND } else { IDC_ARROW };
-            if let Ok(c) = LoadCursorW(None, c) { SetCursor(Some(c)); }
-            return LRESULT(1);
-        }
-        WM_LBUTTONDOWN => {
-            // Ogni clic chiude la scelta in corso; sullo stesso pulsante la annulla e basta.
-            let was = app(|a| { a.focus = None; let c = a.capture.map(|c| c.slot); if c.is_some() { a.bind() } c }).flatten();
-            match app(|a| a.hit(l)).flatten() {
-                Some((_, Act::Key(i))) if was == Some(i) => {}
-                Some((r, Act::Slide(i))) => { SetCapture(h); app(|a| { a.slide = Some((i, r)); a.slide_to(l) }); }
-                Some((_, x)) => do_act(x),
-                None => {}
-            }
-            redraw()
-        }
-        WM_LBUTTONUP => { let _ = ReleaseCapture(); }
-        WM_CAPTURECHANGED => { app(|a| if let Some((i, _)) = a.slide.take() { a.changed(); if i == 3 { a.sound.play(1) } }); }
-        WM_MOUSEWHEEL => { app(|a| if a.ui.tab == 3 && a.ui.open.is_none() && a.hits.iter().any(|h| matches!(h.1, Act::Scroll(_))) { a.act(Act::Scroll(((w.0 >> 16) as i16) < 0)); }); }
-        // Finestra lasciata a metà scelta: si tengono i tasti di prima.
-        WM_ACTIVATE => { if w.0 & 0xffff == 0 { app(|a| if a.capture.is_some() { a.bind() }); } let _ = PostMessageW(Some(h), WM_GRAB, WPARAM(0), LPARAM(0)); return DefWindowProcW(h, msg, w, l) }
-        WM_GRAB => { app(|a| a.grab()); }
-        WM_KEYDOWN | WM_SYSKEYDOWN if app(|a| a.capture.is_some()) == Some(true) => { app(|a| a.captured(w.0 as u32)); }
-        WM_KEYDOWN => match VIRTUAL_KEY(w.0 as u16) {
-            VK_TAB => {
-                let back = GetKeyState(VK_SHIFT.0 as i32) < 0;
-                app(|a| { let n = a.hits.len().max(1); a.focus = Some(match a.focus { None => if back { n - 1 } else { 0 }, Some(i) => (i + if back { n - 1 } else { 1 }) % n }) });
-                redraw()
-            }
-            VK_RETURN | VK_SPACE => if let Some(Some(x)) = app(|a| a.focus.and_then(|i| a.hits.get(i)).map(|h| h.1)) { do_act(x) },
-            // Le frecce muovono il cursore selezionato con Tab.
-            k @ (VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) => { app(|a| if let Some((_, Act::Slide(i))) = a.focus.and_then(|f| a.hits.get(f).copied()) {
-                let (v, step) = (a.cfg.slider(i), SLIDERS[i].2);
-                a.cfg.set_slider(i, if k == VK_RIGHT || k == VK_UP { v + step } else { v.saturating_sub(step) });
-                a.changed()
-            }); }
-            VK_ESCAPE => if app(|a| a.ui.open.take().is_some() || std::mem::take(&mut a.ui.page) != Page::Main || a.ui.pick.take().is_some() || a.ui.tool.take().is_some()) == Some(true) { redraw() } else { SendMessageW(h, WM_CLOSE, None, None); },
-            _ => {}
-        },
-        // Chiudere il pannello lo nasconde e ne libera la memoria; la HUD resta attiva.
-        WM_CLOSE => { let _ = ShowWindow(h, SW_HIDE); app(|a| { if a.capture.is_some() { a.bind() } a.pg = None; a.hover = None; a.focus = None; a.ui.open = None; a.ui.page = Page::Main; a.ui.pick = None; a.ui.tool = None }); }
-        _ => return DefWindowProcW(h, msg, w, l),
-    }
-    LRESULT(0)
-}
-
-/// Icona disegnata al volo: le quattro tessere del tema Blocchi.
-fn make_icon(res: &Rc<Res>) -> Result<HICON> {
+// ---------- avvio e chiusura ----------
+/// L'icona del programma, disegnata al volo: le quattro tessere del tema Blocchi.
+fn icon(res: &Rc<Res>, side: i32) -> Result<Gfx> {
     let mut g = Gfx::new(res)?;
-    g.begin(32, 32, 1.0)?;
+    g.begin(side, side, side as f32 / 32.0)?;
     let p = PRESETS[0][0].1;
     for (i, (x, y)) in [(2.0, 2.0), (17.0, 2.0), (2.0, 17.0), (17.0, 17.0)].into_iter().enumerate() { g.rect(x, y, 13.0, 13.0, p[i]) }
     g.end()?;
-    unsafe {
-        let (mask, color) = (CreateBitmap(32, 32, 1, 1, None), CreateBitmap(32, 32, 1, 32, Some(g.pixels().as_ptr() as _)));
-        let i = CreateIconIndirect(&ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color });
-        let _ = DeleteObject(mask.into());
-        let _ = DeleteObject(color.into());
-        i
+    Ok(g)
+}
+impl App {
+    /// Prepara lo stato, con le due finestre già create e nascoste.
+    fn start(res: Rc<Res>, hwnd: Win, panel: Win, demo: bool, admin: bool) -> Result<()> {
+        let cfg = if demo { Config::default() } else { Config::load() };
+        lang::set(cfg.lang);
+        sys::caption(panel, cfg.palette());
+        let status = if demo { fps::Status::Ok } else { sys::frames::start() };
+        let sensors = Sensors::new(admin);
+        let g = Gfx::new(&res)?;
+        APP.with(|a| *a.borrow_mut() = Some(App {
+            g, pg: None, hwnd, panel, sensors, meter: fps::Meter::new(), status, d: Data::default(), win: Window::default(), s: Data::default(), prev: Data::default(), hist: History::default(), rec: None, base: cfg.clone(), play: None, ui: Ui { managed: sys::web::managed(), ..Default::default() },
+            log: if demo { demo::log() } else { Log::load() }, clock: Default::default(), sound: sound::Sound::new(cfg.volume), alerts: Default::default(), net: Default::default(), online: false, game: None, seen: (0, false), expanded: false, visible: true, shown: false, key: String::new(),
+            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, demo: demo.then_some(0), cfg, res, auto: sys::startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0, flip: None, at: Point::default(), saver: None, wait: Default::default(), updater: Default::default(),
+        }));
+        Ok(())
     }
+}
+/// Primo giro; poi si apre ciò che è stato chiesto.
+fn begin(saver: bool, panel: bool) {
+    let Some(h) = app(|a| { a.bind(); if a.demo.is_some() { a.hist = demo::history(0) } a.tick(); a.hwnd }) else { return };
+    if saver { sys::post(h, Note::Saver) } else if panel { sys::show_panel(false) }
+}
+fn end() {
+    app(|a| a.finish(false));
+    idle::close();
+    sys::frames::stop();
+    // Libera grafica e font adesso: in Windows, alla chiusura del thread, DirectWrite è già in smontaggio.
+    drop(APP.with(|a| a.borrow_mut().take()));
 }
 
 fn main() -> Result<()> {
+    update::me();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let has = |s: &str| args.iter().any(|a| a == s);
     if let Some(i) = args.iter().position(|a| a == "--foto") { return demo::shots(args.get(i + 1).map(String::as_str).unwrap_or("."), args.get(i + 2).map(String::as_str).unwrap_or("en"), args.get(i + 3).map(String::as_str)) }
-    unsafe {
-        // `hud --salvaschermo` lo fa partire subito, anche se la HUD è già aperta: va bene per un collegamento sul desktop.
-        let (demo, saver) = (has("--demo"), has("--salvaschermo"));
-        // Una sola copia attiva: la seconda apre il pannello della prima. La dimostrativa non salva nulla e può affiancarla.
-        for i in 0.. {
-            if demo { break }
-            // Errore = la copia attiva gira come amministratore e questa no: c'è comunque.
-            if let Ok(m) = CreateMutexW(None, false, w!("HUD-unica-istanza")) {
-                if GetLastError() != ERROR_ALREADY_EXISTS { break }
-                let _ = CloseHandle(m);
-            }
-            if !has("--riavvio") || i > 50 { if let Ok(h) = FindWindowW(CLASS, None) { let _ = AllowSetForegroundWindow(ASFW_ANY); let _ = PostMessageW(Some(h), WM_OPEN, WPARAM(if saver { 2 } else { 0 }), LPARAM(0)); } return Ok(()) }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let _ = SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-        let res = Res::new()?;
-        let icon = make_icon(&res)?;
-        let inst: HINSTANCE = GetModuleHandleW(None)?.into();
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(overlay_proc), hInstance: inst, lpszClassName: CLASS, ..Default::default() });
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(panel_proc), hInstance: inst, lpszClassName: w!("HudPannello"), hIcon: icon, ..Default::default() });
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(idle::proc), hInstance: inst, lpszClassName: idle::CLASS, ..Default::default() });
-        let hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, CLASS, w!("HUD"), WS_POPUP, 0, 0, 1, 1, None, None, Some(inst), None)?;
-        // Come amministratore Windows scarterebbe i messaggi dei programmi normali: servono l'apertura del pannello e il riavvio della barra.
-        for m in [WM_OPEN, RegisterWindowMessageW(w!("TaskbarCreated"))] { let _ = ChangeWindowMessageFilterEx(hwnd, m, MSGFLT_ALLOW, None); }
-        let (r, dpi) = monitor(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY));
-        let (pw, ph) = (((panel::PANEL.0 * dpi) as i32).min(r.right - 80), ((panel::PANEL.1 * dpi + 32.0 * dpi) as i32).min(r.bottom - 100));
-        let panel = CreateWindowExW(WINDOW_EX_STYLE(0), w!("HudPannello"), w!("HUD"), WS_OVERLAPPEDWINDOW, (r.right - pw) / 2, ((r.bottom - ph) / 2 - 20).max(0), pw, ph, None, None, Some(inst), None)?;
-        let cfg = if demo { Config::default() } else { Config::load() };
-        lang::set(cfg.lang);
-        caption(panel, cfg.palette());
-        let status = if demo { fps::Status::Ok } else { fps::start() };
-        let sensors = Sensors::new(!demo && IsUserAnAdmin().as_bool());
-        APP.with(|a| *a.borrow_mut() = Some(App {
-            g: Gfx::new(&res).unwrap(), pg: None, hwnd, panel, sensors, meter: fps::Meter::new(), status, d: Data::default(), win: Window::default(), s: Data::default(), prev: Data::default(), hist: History::default(), rec: None, base: cfg.clone(), play: None, ui: Ui { managed: update::managed(), ..Default::default() },
-            log: if demo { demo::log() } else { Log::load() }, clock: Default::default(), sound: sound::Sound::new(cfg.volume), alerts: Default::default(), net: Default::default(), online: false, game: None, seen: (0, false), expanded: false, visible: true, shown: false, key: String::new(),
-            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, icon, demo: demo.then_some(0), cfg, res, auto: startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0, flip: None, at: POINT::default(), saver: None, wait: Default::default(), updater: Default::default(),
-        }));
-        idle::listen(hwnd);
-        app(|a| a.bind());
-        tray(hwnd, icon, NIM_ADD, "");
-        SetTimer(Some(hwnd), 1, 1000, None);
-        app(|a| { if a.demo.is_some() { a.hist = demo::history(0) } a.tick() });
-        if saver { let _ = PostMessageW(Some(hwnd), WM_OPEN, WPARAM(2), LPARAM(0)); } else if !has("--avvio") && !has("--minimized") { show_panel(false) }
-        if !demo && IsUserAnAdmin().as_bool() {
-            if has("--avvio-si") { set_startup(true) } else if has("--avvio-no") { set_startup(false) } else { startup::update() }
-        }
-        let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).0 > 0 { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
-        app(|a| a.finish(false));
-        idle::close();
-        tray(hwnd, icon, NIM_DELETE, "");
-        fps::stop();
-        // Libera grafica e font adesso: alla chiusura del thread DirectWrite è già in smontaggio.
-        drop(APP.with(|a| a.borrow_mut().take()));
-    }
-    Ok(())
+    sys::run(|s| args.iter().any(|a| a == s))
 }
 
 #[cfg(test)]
@@ -926,13 +728,14 @@ mod tests {
     }
     /// Uno schermo scollegato non esiste più: si torna a quello del gioco.
     #[test]
-    fn schermo_scollegato() { assert!(screen_at(POINT { x: -30_000, y: -30_000 }).is_none() && screen_at(POINT::default()).is_some()) }
+    fn schermo_scollegato() { assert!(sys::screen_at(Point { x: -30_000, y: -30_000 }).is_none() && sys::screen_at(Point::default()).is_some()) }
     #[test]
-    fn processo_vivo() { assert!(alive(std::process::id()) && !alive(4_000_000_000)) }
+    fn processo_vivo() { assert!(sys::alive(std::process::id()) && !sys::alive(4_000_000_000)) }
     #[test]
     fn giochi_in_finestra() {
-        for c in ["Chrome_WidgetWin_1", "CASCADIA_HOSTING_WINDOW_CLASS", "ApplicationFrameWindow"] { assert!(desktop_class(c)) }
-        for c in ["GLFW30", "SunAwtFrame", "UnityWndClass", "UnrealWindow", "SDL_app"] { assert!(!desktop_class(c)) }
+        #[cfg(windows)]
+        for c in ["Chrome_WidgetWin_1", "CASCADIA_HOSTING_WINDOW_CLASS", "ApplicationFrameWindow"] { assert!(sys::desktop_class(c)) }
+        for c in ["GLFW30", "SunAwtFrame", "UnityWndClass", "UnrealWindow", "SDL_app"] { assert!(!sys::desktop_class(c)) }
         let mut s = (0, 0);
         for _ in 0..4 { s = steady(s, 7, Some(60.0)) }
         assert!(s.1 < STEADY);

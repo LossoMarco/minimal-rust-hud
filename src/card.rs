@@ -4,12 +4,12 @@ use crate::gfx::{Al, Font, Gfx};
 use crate::lang::{tr, K};
 use crate::session::Summary;
 use crate::ui::*;
-use windows::Win32::Foundation::SYSTEMTIME;
+use crate::sys::Time;
 
 /// Misure di disegno; l'immagine copiata è tre volte tanto.
 pub const CARD: (f32, f32) = (360.0, 450.0);
 
-pub fn when(day: [u16; 3], fmt: &str) -> Option<String> { (day[0] > 0).then(|| date(&SYSTEMTIME { wYear: day[0], wMonth: day[1], wDay: day[2], ..Default::default() }, fmt)) }
+pub fn when(day: [u16; 3], fmt: &str) -> Option<String> { (day[0] > 0).then(|| date(&Time { wYear: day[0], wMonth: day[1], wDay: day[2], ..Default::default() }, fmt)) }
 /// Ore e minuti corti, per le palette.
 pub fn short(s: u32) -> String { format!("{}H{:02}", s / 3600, s / 60 % 60) }
 /// Il punto peggiore di ogni tratto: un calo breve non deve sparire nella media.

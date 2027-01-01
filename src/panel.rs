@@ -7,7 +7,7 @@ use crate::saver;
 use crate::session::Summary;
 use crate::ui::*;
 use crate::update::{Step, NOW};
-use windows_numerics::Vector2;
+use crate::sys::Vector2;
 use Theme::*;
 
 pub const PANEL: (f32, f32) = (1280.0, 900.0);
@@ -607,6 +607,8 @@ impl P<'_> {
         if !self.v.ui.managed { l.push((tr(K::Updates).into(), self.v.cfg.updates, Act::Updates)) }
         // Non si accende né si spegne: apre la sua pagina, e la freccia lo dice.
         l.push((format!("{} →", tr(K::Saver)), false, Act::Saver));
+        // In Linux non tutti gli ambienti hanno un posto per l'icona con il menu: si deve poter uscire anche da qui.
+        if cfg!(target_os = "linux") { l.push((tr(K::Quit).into(), false, Act::Quit)) }
         l
     }
 }

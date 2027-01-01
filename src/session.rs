@@ -1,7 +1,6 @@
 //! Storico dell'ultimo minuto e riepilogo della sessione di gioco.
 use crate::{config, sensors::Data};
-use std::{collections::VecDeque, fs, os::windows::fs::MetadataExt, path::Path};
-use windows::Win32::{Foundation::{FILETIME, SYSTEMTIME}, Storage::FileSystem::FileTimeToLocalFileTime, System::Time::FileTimeToSystemTime};
+use std::{collections::VecDeque, fs};
 
 #[derive(Default)]
 pub struct History {
@@ -92,13 +91,6 @@ impl Summary {
         Some(p)
     }
 }
-/// Giorno in cui un file è stato scritto.
-fn file_day(p: &Path) -> Option<[u16; 3]> {
-    let t = fs::metadata(p).ok()?.last_write_time();
-    let (f, mut l, mut s) = (FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 }, FILETIME::default(), SYSTEMTIME::default());
-    unsafe { FileTimeToLocalFileTime(&f, &mut l).ok()?; FileTimeToSystemTime(&l, &mut s).ok()? }
-    Some([s.wYear, s.wMonth, s.wDay])
-}
 /// Le partite registrate, dalla più recente.
 pub struct Log(pub Vec<Summary>);
 /// Quante se ne tengono.
@@ -109,7 +101,7 @@ impl Log {
         if let Ok(s) = fs::read_to_string(Self::path()) { return Log(s.lines().filter_map(Summary::parse).collect()) }
         // Prima versione: solo l'ultima sessione, senza gioco né data. La data è quella del file.
         let old = config::dir().join("sessione.txt");
-        let day = file_day(&old).unwrap_or_default();
+        let day = crate::sys::file_day(&old).unwrap_or_default();
         Log(fs::read_to_string(&old).ok().and_then(|s| { let (a, b) = s.split_once('\n')?; Summary::parse(&format!("{}|0-0-0|0,0,0||{}", a.trim(), b.trim())) }).map(|s| Summary { day, ..s }).into_iter().collect())
     }
     pub fn add(&mut self, s: Summary, save: bool) {
@@ -156,7 +148,7 @@ impl Recorder {
         }
         Summary { secs: self.secs, avg: if self.ms > 0.0 { (self.n as f64 * 1000.0 / self.ms) as f32 } else { 0.0 }, low, gpu: self.gpu, cpu: self.cpu,
             watt: if self.w.1 > 0 { (self.w.0 / self.w.1 as f64) as f32 } else { 0.0 }, fps: self.pts.clone(),
-            game: self.game.clone(), day: { let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }; [t.wYear, t.wMonth, t.wDay] }, held: self.held, look: Default::default() }
+            game: self.game.clone(), day: { let t = crate::sys::now(); [t.wYear, t.wMonth, t.wDay] }, held: self.held, look: Default::default() }
     }
 }
 
@@ -216,9 +208,9 @@ mod tests {
     fn data_da_un_file() {
         let p = std::env::temp_dir().join(format!("hud-prova-data-{}", std::process::id()));
         fs::write(&p, "x").unwrap();
-        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        assert_eq!(file_day(&p), Some([t.wYear, t.wMonth, t.wDay]));
+        let t = crate::sys::now();
+        assert_eq!(crate::sys::file_day(&p), Some([t.wYear, t.wMonth, t.wDay]));
         fs::remove_file(&p).unwrap();
-        assert_eq!(file_day(&p), None);
+        assert_eq!(crate::sys::file_day(&p), None);
     }
 }

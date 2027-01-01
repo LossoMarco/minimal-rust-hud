@@ -2,12 +2,7 @@
 use crate::config::{Palette, BG, CLOCK, CPU, FPS, GPU, NET, RAM, WATT};
 use crate::ui::{contrast, ink, mix};
 use std::{fs, path::{Path, PathBuf}};
-use windows::core::*;
-use windows::Win32::Foundation::GENERIC_READ;
-use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::Storage::FileSystem::*;
-use windows::Win32::System::{Com::*, Registry::*};
-use windows::Win32::UI::{Shell::SHDefExtractIconW, WindowsAndMessaging::{DestroyIcon, HICON}};
+use crate::sys::image::{description, icon, pixels, steam_root};
 
 /// Colori ricavati dal gioco: tinte vive, sfondo scuro, chiaro per gli FPS. `rich` se le tinte sono abbastanza diverse tra loro.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -22,7 +17,6 @@ pub fn identify(exe: &Path, title: &str) -> (String, Option<Tints>) {
     if (stem.eq_ignore_ascii_case("javaw") && title.starts_with("Minecraft")) || stem.eq_ignore_ascii_case("minecraft.windows") { return ("Minecraft".into(), Some(MINECRAFT)) }
     let (name, images) = steam(exe).or_else(|| xbox(exe)).unwrap_or_default();
     let name = if name.is_empty() { description(exe).unwrap_or(stem) } else { name };
-    unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
     let tints = images.iter().find_map(|p| pixels(p).ok()).or_else(|| icon(exe).ok()).and_then(|p| tints(&p));
     (tidy(&name), tints)
 }
@@ -56,69 +50,11 @@ fn steam(exe: &Path) -> Option<(String, Vec<PathBuf>)> {
     found.extend(kinds.iter().map(|k| cache.join(format!("{id}_{k}.jpg"))));
     Some((name, found))
 }
-fn steam_root() -> Option<PathBuf> {
-    let (mut b, mut n) = ([0u16; 512], 1024u32);
-    let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!(r"Software\Valve\Steam"), w!("SteamPath"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut n)) };
-    r.is_ok().then(|| PathBuf::from(String::from_utf16_lossy(&b[..(n as usize / 2).saturating_sub(1)])))
-}
 fn xbox(exe: &Path) -> Option<(String, Vec<PathBuf>)> {
     let (root, name) = after(exe, &["XboxGames"])?;
     let d = root.join(&name).join("Content");
     Some((name, ["SplashScreen.png", "WideLogo.png", "StoreLogo.png"].map(|f| d.join(f)).to_vec()))
 }
-/// Nome scritto nelle proprietà del file.
-fn description(exe: &Path) -> Option<String> {
-    let p = HSTRING::from(exe);
-    unsafe {
-        let n = GetFileVersionInfoSizeW(&p, None);
-        if n == 0 { return None }
-        let mut b = vec![0u8; n as usize];
-        GetFileVersionInfoW(&p, None, n, b.as_mut_ptr() as _).ok()?;
-        let (mut v, mut len) = (std::ptr::null_mut(), 0);
-        if !VerQueryValueW(b.as_ptr() as _, w!(r"\VarFileInfo\Translation"), &mut v, &mut len).as_bool() || len < 4 { return None }
-        let t = (v as *const [u16; 2]).read_unaligned();
-        ["ProductName", "FileDescription"].iter().find_map(|k| {
-            let q = HSTRING::from(format!(r"\StringFileInfo\{:04x}{:04x}\{k}", t[0], t[1]));
-            if !VerQueryValueW(b.as_ptr() as _, &q, &mut v, &mut len).as_bool() || len < 2 { return None }
-            let s = String::from_utf16_lossy(std::slice::from_raw_parts(v as *const u16, len as usize)).trim_matches(['\0', ' ']).to_string();
-            (!s.is_empty()).then_some(s)
-        })
-    }
-}
-
-// ---------- immagini ----------
-/// Al massimo 96 pixel per lato, già in RGB; quelli trasparenti si scartano.
-fn shrink(f: &IWICImagingFactory, src: &IWICBitmapSource) -> Result<Vec<[u8; 3]>> {
-    unsafe {
-        let (mut w, mut h) = (0, 0);
-        src.GetSize(&mut w, &mut h)?;
-        let k = (96.0 / w.max(h).max(1) as f32).min(1.0);
-        let (w, h) = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
-        let c = f.CreateFormatConverter()?;
-        c.Initialize(src, &GUID_WICPixelFormat32bppBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let s = f.CreateBitmapScaler()?;
-        s.Initialize(&c, w, h, WICBitmapInterpolationModeFant)?;
-        let mut b = vec![0u8; (w * h * 4) as usize];
-        s.CopyPixels(std::ptr::null(), w * 4, &mut b)?;
-        Ok(b.chunks_exact(4).filter(|p| p[3] > 128).map(|p| [p[2], p[1], p[0]]).collect())
-    }
-}
-fn factory() -> Result<IWICImagingFactory> { unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) } }
-fn pixels(p: &Path) -> Result<Vec<[u8; 3]>> {
-    let f = factory()?;
-    unsafe { let d = f.CreateDecoderFromFilename(&HSTRING::from(p), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?; shrink(&f, &d.GetFrame(0)?.cast()?) }
-}
-fn icon(exe: &Path) -> Result<Vec<[u8; 3]>> {
-    let f = factory()?;
-    unsafe {
-        let mut h = HICON::default();
-        SHDefExtractIconW(&HSTRING::from(exe), 0, 0, Some(&mut h), None, 128).ok()?;
-        let r = f.CreateBitmapFromHICON(h).and_then(|b| shrink(&f, &b.cast()?));
-        let _ = DestroyIcon(h);
-        r
-    }
-}
-
 // ---------- colori ----------
 /// Spazio OKLab: distanze e tinte corrispondono a ciò che vede l'occhio.
 fn lab(p: [u8; 3]) -> [f32; 3] {
@@ -242,11 +178,13 @@ mod tests {
     }
     #[test]
     fn percorsi() {
-        let p = Path::new(r"D:\Giochi\SteamLibrary\steamapps\common\F1 25\bin\F1_25.exe");
-        assert_eq!(after(p, &["steamapps", "common"]).unwrap(), (PathBuf::from(r"D:\Giochi\SteamLibrary\steamapps\common"), "F1 25".into()));
-        assert_eq!(xbox(Path::new(r"C:\XboxGames\Fallout 76\Content\Project76_GamePass.exe")).unwrap().0, "Fallout 76");
-        assert!(after(Path::new(r"C:\a.exe"), &["XboxGames"]).is_none());
+        // In Linux le cartelle si separano con l'altra barra.
+        let path = |s: &str| PathBuf::from(if cfg!(windows) { s.to_string() } else { s.replace('\\', "/") });
+        let p = &path(r"D:\Giochi\SteamLibrary\steamapps\common\F1 25\bin\F1_25.exe");
+        assert_eq!(after(p, &["steamapps", "common"]).unwrap(), (path(r"D:\Giochi\SteamLibrary\steamapps\common"), "F1 25".into()));
+        assert_eq!(xbox(&path(r"C:\XboxGames\Fallout 76\Content\Project76_GamePass.exe")).unwrap().0, "Fallout 76");
+        assert!(after(&path(r"C:\a.exe"), &["XboxGames"]).is_none());
         assert_eq!(field("\"AppState\"\n{\n\t\"appid\"\t\t\"3059520\"\n\t\"name\"\t\t\"F1® 25\"\n}", "name").map(tidy), Some("F1 25".into()));
-        assert_eq!(identify(Path::new(r"C:\j\javaw.exe"), "Minecraft 1.21.4 - Multiplayer").0, "Minecraft");
+        assert_eq!(identify(&path(r"C:\j\javaw.exe"), "Minecraft 1.21.4 - Multiplayer").0, "Minecraft");
     }
 }

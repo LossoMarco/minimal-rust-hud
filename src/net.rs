@@ -1,10 +1,9 @@
-//! Ping e pacchetti persi. Windows segnala (ETW) con quali server parla il gioco; al più attivo si manda un ping al secondo.
+//! Ping e pacchetti persi. Il sistema dice con quali server parla il gioco; al più attivo si manda un ping al secondo.
 //! Il gioco non viene toccato e i suoi dati non si leggono: servono solo indirizzo e numero di pacchetti.
 use std::collections::{HashMap, VecDeque};
 use std::sync::{atomic::{AtomicU32, Ordering::Relaxed}, Mutex};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::NetworkManagement::IpHelper::*;
+use crate::sys::ping::{self, Pinger};
 
 /// Pacchetti per indirizzo dall'ultimo giro (byte dell'indirizzo nell'ordine della rete).
 static SEEN: Mutex<Option<HashMap<u32, u32>>> = Mutex::new(None);
@@ -51,36 +50,26 @@ impl Score {
     }
 }
 
-/// Un ping: ritardo in ms e chi ha risposto. Con `ttl` basso risponde un nodo a metà strada.
-fn ping(h: HANDLE, ip: u32, ttl: u8, wait: u32) -> Option<(u32, u32, bool)> {
-    let (opt, data, mut b) = (IP_OPTION_INFORMATION { Ttl: ttl, ..Default::default() }, [0u8; 32], [0u64; 32]);
-    unsafe {
-        if IcmpSendEcho(h, ip, data.as_ptr() as _, 32, Some(&opt), b.as_mut_ptr() as _, size_of_val(&b) as u32, wait) == 0 { return None }
-        let r = (b.as_ptr() as *const ICMP_ECHO_REPLY).read();
-        // 0 = risposta del server, 11013 = il nodo dove si esauriva il viaggio.
-        match r.Status { 0 => Some((r.RoundTripTime, r.Address, true)), 11013 => Some((r.RoundTripTime, r.Address, false)), _ => None }
-    }
-}
 /// Molti server di gioco non rispondono: si usa allora il nodo più vicino a loro che risponde a un ping diretto.
-fn nearest(h: HANDLE, ip: u32) -> Option<u32> {
+fn nearest(h: &Pinger, ip: u32) -> Option<u32> {
     let mut hops = vec![];
     let mut silent = 0;
     for ttl in 2..=24 {
-        match ping(h, ip, ttl, 250) { Some((_, a, end)) => { silent = 0; hops.push(a); if end { break } } None => { silent += 1; if silent == 5 { break } } }
+        match h.ping(ip, ttl, 250) { Some((_, a, end)) => { silent = 0; hops.push(a); if end { break } } None => { silent += 1; if silent == 5 { break } } }
     }
-    hops.into_iter().rev().find(|a| public(*a) && ping(h, *a, 128, 300).is_some_and(|r| r.2))
+    hops.into_iter().rev().find(|a| public(*a) && h.ping(*a, 128, 300).is_some_and(|r| r.2))
 }
 fn run() {
-    let Ok(h) = (unsafe { IcmpCreateFile() }) else { return };
+    let Some(h) = Pinger::new() else { return };
     let (mut ip, mut to, mut score, mut searched) = (0, 0, Score::default(), false);
     loop {
         let t0 = Instant::now();
         let want = TARGET.load(Relaxed);
         if want != ip { (ip, to, score, searched) = (want, want, Score::default(), false); *ANSWER.lock().unwrap() = (None, None) }
         if to != 0 {
-            score.push(ping(h, to, 128, 900).filter(|r| r.2).map(|r| r.0));
+            score.push(h.ping(to, 128, 900).filter(|r| r.2).map(|r| r.0));
             if !score.alive() && score.last.len() >= 4 {
-                to = if searched { 0 } else { nearest(h, ip).unwrap_or(0) };
+                to = if searched { 0 } else { nearest(&h, ip).unwrap_or(0) };
                 (searched, score) = (true, Score::default());
             }
             *ANSWER.lock().unwrap() = score.read();
@@ -94,6 +83,7 @@ pub struct Net { pick: Pick, started: bool }
 impl Net {
     /// Un giro al secondo: ping in ms e percentuale di pacchetti persi, se il gioco è online.
     pub fn tick(&mut self, on: bool) -> (Option<f32>, Option<f32>) {
+        ping::look();
         let new = SEEN.lock().unwrap().take().unwrap_or_default();
         let ip = self.pick.tick(if on { new } else { HashMap::new() });
         TARGET.store(ip, Relaxed);
