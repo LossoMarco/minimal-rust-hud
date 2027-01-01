@@ -105,6 +105,8 @@ Sin cuenta, sin telemetría: los ajustes y las sesiones se quedan en tu PC. Dura
 
 Una vez al día, el HUD pregunta a GitHub si hay una versión nueva, sin enviar nada sobre ti ni sobre tu PC. Para detenerlo, desactiva **Buscar actualizaciones** en **Más**. Las copias instaladas con winget no lo comprueban: las actualiza winget.
 
+Texto completo, en inglés: [política de privacidad](../PRIVACY.md).
+
 Firma del código: [Code signing policy](../README.md#code-signing-policy) (en inglés).
 
 ## Compilar

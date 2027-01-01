@@ -105,6 +105,8 @@ Nessun account, nessuna telemetria: impostazioni e sessioni restano sul tuo PC. 
 
 Una volta al giorno la HUD chiede a GitHub se c'è una versione nuova, senza mandare nulla su di te o sul tuo PC. Per fermarla spegni **Cerca aggiornamenti** in **Altro**. Le copie installate con winget non controllano: le aggiorna winget.
 
+Testo completo, in inglese: [informativa sulla privacy](../PRIVACY.md).
+
 Firma del codice: [Code signing policy](../README.md#code-signing-policy) (in inglese).
 
 ## Compilare

@@ -105,6 +105,8 @@ Bez konta, bez telemetrii: ustawienia i sesje zostają na twoim komputerze. Podc
 
 Raz dziennie HUD pyta GitHub, czy jest nowa wersja, nie wysyłając niczego o tobie ani o twoim komputerze. Aby to zatrzymać, wyłącz **Szukaj aktualizacji** w zakładce **Więcej**. Kopie zainstalowane przez winget nie sprawdzają: aktualizuje je winget.
 
+Pełny tekst po angielsku: [polityka prywatności](../PRIVACY.md).
+
 Podpis kodu: [Code signing policy](../README.md#code-signing-policy) (po angielsku).
 
 ## Kompilacja

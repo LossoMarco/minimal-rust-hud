@@ -105,6 +105,8 @@ Hesap yok, telemetri yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimi�
 
 HUD günde bir kez GitHub'a yeni sürüm olup olmadığını sorar; senin veya bilgisayarın hakkında hiçbir şey göndermez. Durdurmak için **Diğer** sekmesinde **Güncellemeleri ara** seçeneğini kapat. winget ile yüklenen kopyalar denetlemez: onları winget günceller.
 
+Tam metin (İngilizce): [gizlilik politikası](../PRIVACY.md).
+
 Kod imzalama: [Code signing policy](../README.md#code-signing-policy) (İngilizce).
 
 ## Derleme

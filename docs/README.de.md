@@ -105,6 +105,8 @@ Kein Konto, keine Telemetrie: Einstellungen und Sitzungen bleiben auf deinem PC.
 
 Einmal am Tag fragt das HUD bei GitHub nach einer neuen Version, ohne etwas über dich oder deinen PC zu senden. Zum Abschalten deaktiviere **Nach Updates suchen** unter **Mehr**. Mit winget installierte Kopien prüfen nicht: winget aktualisiert sie.
 
+Vollständiger Text auf Englisch: [Datenschutzerklärung](../PRIVACY.md).
+
 Codesignatur: [Code signing policy](../README.md#code-signing-policy) (auf Englisch).
 
 ## Kompilieren

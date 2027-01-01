@@ -105,6 +105,8 @@ HUD 由 CPU 绘制，每秒更新一次，因此显卡可以留给游戏。FPS �
 
 HUD 每天向 GitHub 询问一次是否有新版本，不会发送任何关于你或电脑的信息。如需停止，请在 **更多** 中关闭 **检查更新**。通过 winget 安装的版本不会检查，由 winget 更新。
 
+完整内容（英文）：[隐私政策](../PRIVACY.md)
+
 代码签名：[Code signing policy](../README.md#code-signing-policy)（英文）
 
 ## 编译

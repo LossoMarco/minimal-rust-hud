@@ -105,6 +105,8 @@ Sem conta, sem telemetria: as definições e as sessões ficam no seu PC. Durant
 
 Uma vez por dia, o HUD pergunta ao GitHub se há uma versão nova, sem enviar nada sobre si ou o seu PC. Para o parar, desligue **Procurar atualizações** em **Mais**. As cópias instaladas com o winget não verificam: é o winget que as atualiza.
 
+Texto completo, em inglês: [política de privacidade](../PRIVACY.md).
+
 Assinatura do código: [Code signing policy](../README.md#code-signing-policy) (em inglês).
 
 ## Compilar

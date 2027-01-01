@@ -105,6 +105,8 @@ Geen account, geen telemetrie: instellingen en sessies blijven op je pc. Tijdens
 
 Eén keer per dag vraagt de HUD aan GitHub of er een nieuwe versie is, zonder iets over jou of je pc te sturen. Zet **Zoeken naar updates** onder **Meer** uit om dit te stoppen. Kopieën die met winget zijn geïnstalleerd controleren niet: winget werkt ze bij.
 
+Volledige tekst, in het Engels: [privacybeleid](../PRIVACY.md).
+
 Codeondertekening: [Code signing policy](../README.md#code-signing-policy) (in het Engels).
 
 ## Compileren

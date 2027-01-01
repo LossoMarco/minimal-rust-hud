@@ -105,13 +105,15 @@ No account, no telemetry: your settings and sessions stay on your PC. While an o
 
 Once a day the HUD asks GitHub whether there is a new version, without sending anything about you or your PC. To stop it, turn off **Check for updates** in **More**. Copies installed with winget do not check: winget updates them.
 
+Full text: [Privacy policy](PRIVACY.md).
+
 ## Code signing policy
 
 The current releases are not signed yet. Signing through SignPath Foundation is planned. Once it is active: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - Committers, reviewers and approvers: [Marco Losso](https://github.com/LossoMarco)
 - Signed files are built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository, and each release is approved by hand
-- Privacy policy: see [Privacy](#privacy)
+- Privacy policy: see [PRIVACY.md](PRIVACY.md)
 
 ## Build
 
