@@ -125,8 +125,12 @@ pub fn hide(w: Win) {
     });
 }
 pub fn show(w: Win) { x::with(|x| Ok(x.c.map_window(w)?.ignore_error())); }
-/// Altre finestre possono essersi messe davanti.
-pub fn on_top(w: Win) { x::with(|x| Ok(x.c.configure_window(w, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE))?.ignore_error())); }
+/// Altre finestre possono essersi messe davanti: si torna sopra a tutto, tranne al nostro elenco se è aperto.
+pub fn on_top(w: Win) {
+    let a = ConfigureWindowAux::new();
+    let a = match menu::window() { Some(m) => a.sibling(m).stack_mode(StackMode::BELOW), None => a.stack_mode(StackMode::ABOVE) };
+    x::with(|x| Ok(x.c.configure_window(w, &a)?.ignore_error()));
+}
 pub fn size(w: Win) -> (i32, i32) { x::with(|x| Ok(x.size(w))).unwrap_or((1, 1)) }
 /// Il pannello va ridisegnato: lo si fa una volta sola, finiti i messaggi in arrivo.
 pub fn redraw(_: Win) { S.with(|s| s.dirty.set(true)) }

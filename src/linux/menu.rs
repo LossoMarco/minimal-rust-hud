@@ -32,6 +32,7 @@ pub fn menu(_: Win, items: &[&str], on: Option<usize>, then: fn(usize)) {
     OPEN.with(|m| *m.borrow_mut() = Some(Menu { w, items: items.iter().map(|s| s.to_string()).collect(), on, hot: None, then, g, scale }));
     draw();
 }
+pub fn window() -> Option<Win> { OPEN.with(|m| m.borrow().as_ref().map(|m| m.w)) }
 fn close() { if let Some(m) = OPEN.with(|m| m.borrow_mut().take()) { x::with(|x| { x.c.ungrab_pointer(CURRENT_TIME)?; x.c.ungrab_keyboard(CURRENT_TIME)?; x.c.destroy_window(m.w)?; Ok(x.c.flush()?) }); } }
 fn draw() {
     let Some(p) = app(|a| *a.cfg.palette()) else { return };

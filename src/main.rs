@@ -241,7 +241,8 @@ impl App {
         let pid = sys::pid(w);
         self.game = None;
         self.front = 0;
-        if pid == 0 { return }
+        // Noi no, comunque si chiami il file: "hud (1).exe", "hud-linux-x86_64"…
+        if pid == 0 || pid == std::process::id() { return }
         if self.seen.0 != pid { self.seen = (pid, exe_name(pid).is_some_and(|n| !sys::NOT_GAMES.contains(&n.as_str()))) }
         if !self.seen.1 { return }
         let m = sys::screen_of(w);

@@ -3,7 +3,7 @@
 use super::{x::{self, X}, Point, Win};
 use crate::{app, heed, icon, tray_menu, Note};
 use std::cell::Cell;
-use x11rb::{protocol::{xproto::*, Event}, CURRENT_TIME};
+use x11rb::{properties::WmSizeHints, protocol::{xproto::*, Event}, CURRENT_TIME};
 
 thread_local!(static ICON: Cell<Win> = const { Cell::new(0) });
 fn owner(x: &X) -> Option<Win> { let a = x.c.intern_atom(false, x.tray().as_bytes()).ok()?.reply().ok()?.atom; x.c.get_selection_owner(a).ok()?.reply().ok().map(|r| r.owner).filter(|w| *w != 0) }
@@ -16,6 +16,10 @@ pub fn dock() {
         let visual = x.longs(bar, x.c.intern_atom(false, b"_NET_SYSTEM_TRAY_VISUAL")?.reply()?.atom);
         let w = x.window([0, 0, 24, 24], false, visual.first().is_some_and(|v| x.is_clear(*v)), "Minimal Rust HUD")?;
         x.cards(w, x.a._XEMBED_INFO, &[0, 1]);
+        // Senza una misura minima le barre fatte con GTK (XFCE, MATE, Cinnamon) ci danno un punto solo e l'icona non si vede.
+        let mut hints = WmSizeHints::new();
+        hints.min_size = Some((22, 22));
+        hints.set_normal_hints(&x.c, w)?;
         x.point(w, x::ARROW);
         x.tell(bar, bar, x.a._NET_SYSTEM_TRAY_OPCODE, [CURRENT_TIME, 0, w, 0, 0]);
         ICON.set(w);

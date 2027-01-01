@@ -196,7 +196,8 @@ pub const SHIFT: u32 = 4;
 /// Il tasto che annulla.
 pub const ESC: u32 = 0x1B;
 /// Ctrl+Alt con lettere che sulla tastiera italiana non scrivono nulla: T tema, G grande, H nascondi, P pannello.
-pub const KEYS: [Key; 4] = [(CTRL | ALT, 0x54), (CTRL | ALT, 0x47), (CTRL | ALT, 0x48), (CTRL | ALT, 0x50)];
+/// Su Linux Ctrl+Alt+T apre quasi ovunque il terminale: per il tema si usa la Y, lì accanto.
+pub const KEYS: [Key; 4] = [(CTRL | ALT, if cfg!(windows) { 0x54 } else { 0x59 }), (CTRL | ALT, 0x47), (CTRL | ALT, 0x48), (CTRL | ALT, 0x50)];
 /// Servono Alt oppure Ctrl+Maiusc, così non si rubano tasti comuni come Ctrl+C; esclusi quelli riservati a Windows.
 pub fn valid_key((m, k): Key) -> bool {
     m < 8 && (m & ALT != 0 || m == CTRL | SHIFT) && (0x20..0xFF).contains(&k) && !matches!(k, 0x5B | 0x5C | 0xA0..=0xA5) && !(m & ALT != 0 && matches!(k, 0x20 | 0x2E | 0x73))
@@ -402,7 +403,7 @@ mod tests {
     }
     #[test]
     fn scorciatoie() {
-        assert_eq!(KEYS.map(key_name), ["Ctrl+Alt+T", "Ctrl+Alt+G", "Ctrl+Alt+H", "Ctrl+Alt+P"]);
+        assert_eq!(KEYS.map(key_name), [if cfg!(windows) { "Ctrl+Alt+T" } else { "Ctrl+Alt+Y" }, "Ctrl+Alt+G", "Ctrl+Alt+H", "Ctrl+Alt+P"]);
         assert!(KEYS.iter().all(|k| valid_key(*k)));
         // Ctrl+C, Maiusc+A, Alt+F4, solo Alt, Ctrl+Alt+Canc.
         assert_eq!((complete_key((0, 0x4A)), complete_key((CTRL, 0x4A)), complete_key((ALT, 0x4A))), (Some((CTRL | ALT, 0x4A)), Some((CTRL | ALT, 0x4A)), Some((ALT, 0x4A))));
