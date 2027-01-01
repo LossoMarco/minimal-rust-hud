@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · **Português** · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,5 MB, nada para instalar.
+Um overlay de desempenho leve para jogos no Windows, com uma versão experimental para Linux. Um único ficheiro pequeno, nada para instalar.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Um overlay de desempenho leve para jogos no Windows. Um único ficheiro de 1,5 M
 
 Mudam-se em **Mais**. As definições ficam em `%APPDATA%\HUD\hud.ini`.
 
+## Linux (experimental)
+
+![O HUD num ambiente de trabalho Linux, com dados de exemplo](images/linux.png)
+
+**Esta versão foi pouco testada.** Não tenho um PC com Linux, por isso só a pude experimentar numa máquina virtual: nunca com uma placa gráfica real, um jogo da Steam ou uma Steam Deck. A imagem mostra dados de exemplo.
+
+Se algo não funcionar, [abra um issue](https://github.com/LossoMarco/minimal-rust-hud/issues): todos são bem-vindos, e vamos tentar corrigir os erros. Indique a distribuição, o ambiente de trabalho, a placa gráfica e o jogo que usa.
+
+1. Descarregue `hud-linux-x86_64` em [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest).
+2. Torne-o executável, nas propriedades do ficheiro ou com `chmod +x hud-linux-x86_64`.
+3. Abra-o. Os FPS funcionam logo, sem permissões de administrador nem drivers.
+
+- Precisa de um PC Intel ou AMD de 64 bits e de um sistema de 2020 ou mais recente, como o Ubuntu 20.04 ou o Debian 11, com X11, ou Wayland com XWayland.
+- Para mudar de tema prima **Ctrl+Alt+Y**: Ctrl+Alt+T costuma abrir o terminal.
+- Os jogos que desenham diretamente em Wayland não mostram os FPS. Em Wayland, os atalhos podem não responder fora dos jogos.
+- O GNOME não tem ícone junto ao relógio: saia em **Mais**.
+- Para desinstalar, desligue **Iniciar com a sessão**, saia e apague o ficheiro e `~/.config/hud`, onde estão as definições.
+
+As três secções seguintes são sobre o Windows.
+
 ## Quanto pesa
 
 | No jogo | CPU | RAM | GPU | FPS perdidos |
@@ -112,7 +132,7 @@ Assinatura do código: [Code signing policy](../README.md#code-signing-policy) (
 
 ## Compilar
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

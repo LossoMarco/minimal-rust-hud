@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,5 Mo, rien à installer.
+Un overlay de performances léger pour les jeux Windows, avec une version expérimentale pour Linux. Un seul petit fichier, rien à installer.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Un overlay de performances léger pour les jeux Windows. Un seul fichier de 1,5 
 
 Ils se modifient dans **Plus**. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
 
+## Linux (expérimental)
+
+![Le HUD sur un bureau Linux, avec des données d'exemple](images/linux.png)
+
+**Cette version a été peu testée.** Je n'ai pas de PC Linux, je n'ai donc pu l'essayer que dans une machine virtuelle : jamais avec une vraie carte graphique, un jeu Steam ou un Steam Deck. L'image montre des données d'exemple.
+
+Si quelque chose ne fonctionne pas, [ouvrez un ticket](https://github.com/LossoMarco/minimal-rust-hud/issues) : tous les retours sont les bienvenus, et nous essaierons de corriger les bugs. Indiquez la distribution, le bureau, la carte graphique et le jeu que vous utilisez.
+
+1. Téléchargez `hud-linux-x86_64` depuis [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest).
+2. Rendez-le exécutable, depuis les propriétés du fichier ou avec `chmod +x hud-linux-x86_64`.
+3. Ouvrez-le. Les FPS fonctionnent tout de suite, sans droits d'administrateur ni pilote.
+
+- Il faut un PC Intel ou AMD 64 bits et un système de 2020 ou plus récent, comme Ubuntu 20.04 ou Debian 11, avec X11, ou Wayland avec XWayland.
+- Pour changer de thème, appuyez sur **Ctrl+Alt+Y** : Ctrl+Alt+T ouvre en général le terminal.
+- Les jeux qui dessinent directement sur Wayland n'affichent pas les FPS. Sous Wayland, les raccourcis peuvent ne pas répondre hors des jeux.
+- GNOME n'a pas d'icône près de l'horloge : quittez depuis **Plus**.
+- Pour désinstaller, désactivez **Lancer à la connexion**, quittez, puis supprimez le fichier et `~/.config/hud`, où sont les réglages.
+
+Les trois sections suivantes concernent Windows.
+
 ## Son impact
 
 | En jeu | CPU | RAM | GPU | FPS perdus |
@@ -112,7 +132,7 @@ Signature du code : [Code signing policy](../README.md#code-signing-policy) (en 
 
 ## Compilation
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

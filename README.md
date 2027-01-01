@@ -2,7 +2,7 @@
 
 **English** · [Italiano](docs/README.it.md) · [Français](docs/README.fr.md) · [Deutsch](docs/README.de.md) · [Español](docs/README.es.md) · [Português](docs/README.pt.md) · [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md) · [Türkçe](docs/README.tr.md) · [Русский](docs/README.ru.md) · [日本語](docs/README.ja.md) · [简体中文](docs/README.zh-CN.md)
 
-A lightweight performance overlay for Windows games. One 1.5 MB file, nothing to install.
+A lightweight performance overlay for games on Windows, with an experimental version for Linux. One small file, nothing to install.
 
 ![Minimal Rust HUD](docs/images/overlay.gif)
 
@@ -71,6 +71,26 @@ A lightweight performance overlay for Windows games. One 1.5 MB file, nothing to
 
 You can change them in **More**. Settings are saved in `%APPDATA%\HUD\hud.ini`.
 
+## Linux (experimental)
+
+![The HUD on a Linux desktop, with sample data](docs/images/linux.png)
+
+**This version has had little testing.** I do not have a Linux PC, so I could only try it in a virtual machine: never with a real graphics card, a Steam game or a Steam Deck. The picture shows sample data.
+
+If something does not work, [open an issue](https://github.com/LossoMarco/minimal-rust-hud/issues): any report is welcome, and we will try to fix the bugs. Please say which distribution, desktop, graphics card and game you use.
+
+1. Download `hud-linux-x86_64` from [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest).
+2. Allow it to run, from the file's properties or with `chmod +x hud-linux-x86_64`.
+3. Open it. FPS work right away, without administrator rights or drivers.
+
+- You need a 64-bit Intel or AMD PC and a system from 2020 or later, such as Ubuntu 20.04 or Debian 11, with X11, or Wayland with XWayland.
+- To change theme, press **Ctrl+Alt+Y**: Ctrl+Alt+T usually opens the terminal.
+- Games that draw directly on Wayland do not show FPS. On Wayland, the shortcuts may not respond outside games.
+- GNOME has no icon near the clock: quit from **More**.
+- To uninstall, turn off **Start at login**, quit, then delete the file and `~/.config/hud`, where the settings are.
+
+The next three sections are about Windows.
+
 ## How light it is
 
 | In game | CPU | RAM | GPU | FPS lost |
@@ -118,7 +138,7 @@ The current releases are not signed yet. Signing through SignPath Foundation is 
 
 ## Build
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

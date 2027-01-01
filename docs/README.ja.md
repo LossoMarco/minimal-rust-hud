@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · **日本語** · [简体中文](README.zh-CN.md)
 
-Windowsゲーム用の軽量なパフォーマンスオーバーレイ。1.5 MBのファイル1つだけで、インストール不要です。
+Windowsゲーム用の軽量なパフォーマンスオーバーレイ。Linux用の試験版もあります。小さなファイル1つだけで、インストール不要です。
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Windowsゲーム用の軽量なパフォーマンスオーバーレイ。1.5 MB�
 
 **その他** で変更できます。設定は `%APPDATA%\HUD\hud.ini` に保存されます。
 
+## Linux（試験版）
+
+![Linuxデスクトップ上のHUD（サンプルデータ）](images/linux.png)
+
+**この版はあまりテストされていません。** Linux PCを持っていないため、仮想マシンでしか試せていません。実際のグラフィックカード、Steamのゲーム、Steam Deckでは一度も動かしていません。画像はサンプルデータです。
+
+うまく動かないときは [issueを作成](https://github.com/LossoMarco/minimal-rust-hud/issues) してください。どんな報告も歓迎し、不具合の修正に努めます。お使いのディストリビューション、デスクトップ環境、グラフィックカード、ゲームも書いてください。
+
+1. [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) から `hud-linux-x86_64` をダウンロードします。
+2. ファイルのプロパティか `chmod +x hud-linux-x86_64` で実行を許可します。
+3. 開きます。FPSはすぐに表示され、管理者権限もドライバーも不要です。
+
+- 64ビットのIntelまたはAMDのPCと、Ubuntu 20.04やDebian 11など2020年以降のシステムが必要です。X11、またはXWaylandのあるWaylandで動きます。
+- テーマの変更は **Ctrl+Alt+Y** です。Ctrl+Alt+Tは多くの環境でターミナルを開きます。
+- Waylandに直接描画するゲームではFPSが表示されません。Waylandでは、ゲーム以外でショートカットが効かないことがあります。
+- GNOMEでは時計の近くにアイコンが出ません。**その他** から終了してください。
+- アンインストールするには、**ログイン時に起動** をオフにして終了し、ファイルと、設定のある `~/.config/hud` を削除します。
+
+次の3つの項目はWindows向けです。
+
 ## 軽さ
 
 | ゲーム中 | CPU | RAM | GPU | FPSの低下 |
@@ -112,7 +132,7 @@ HUDは1日1回、新しいバージョンがあるかをGitHubに問い合わせ
 
 ## ビルド
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

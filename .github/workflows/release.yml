@@ -1,4 +1,4 @@
-# Compila hud.exe dal codice di questo repository, su un computer di GitHub.
+# Compila hud.exe e hud-linux-x86_64 dal codice di questo repository, su computer di GitHub.
 # Parte con un tag v* (o a mano). La firma si accende quando esistono le variabili SIGNPATH_* del repository.
 name: Release build
 
@@ -12,7 +12,7 @@ permissions:
   actions: read
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -73,4 +73,46 @@ jobs:
         with:
           name: hud-signed
           path: signed/hud.exe
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Zig serve solo a collegare il programma con una libreria C abbastanza vecchia da funzionare anche sui sistemi del 2020.
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -vV
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install --quiet cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+          command -v xvfb-run || { sudo apt-get update -q; sudo apt-get install -qy xvfb; }
+
+      # Su uno schermo finto: diverse prove aprono finestre vere.
+      - name: Test
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" cargo test --locked
+
+      - name: Build
+        run: |
+          cargo zigbuild --release --locked --target x86_64-unknown-linux-gnu.2.31
+          cp target/x86_64-unknown-linux-gnu/release/hud hud-linux-x86_64
+
+      - name: Oldest supported system and checksum
+        run: |
+          v=$(objdump -T hud-linux-x86_64 | grep -oE 'GLIBC_[0-9.]+' | cut -d_ -f2 | sort -Vu | tail -1)
+          echo "glibc $v"
+          [ "$(printf '%s\n2.31\n' "$v" | sort -V | tail -1)" = 2.31 ]
+          sha256sum hud-linux-x86_64
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hud-linux
+          path: hud-linux-x86_64
           if-no-files-found: error

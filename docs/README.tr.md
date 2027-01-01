@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · **Türkçe** · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Windows oyunları için hafif bir performans katmanı. 1,5 MB'lık tek dosya, kurulum yok.
+Windows oyunları için hafif bir performans katmanı; Linux için deneysel bir sürümü de var. Tek küçük dosya, kurulum yok.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Windows oyunları için hafif bir performans katmanı. 1,5 MB'lık tek dosya, ku
 
 **Diğer** sekmesinden değiştirebilirsin. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
 
+## Linux (deneysel)
+
+![Örnek verilerle bir Linux masaüstünde HUD](images/linux.png)
+
+**Bu sürüm az test edildi.** Linux bilgisayarım yok, bu yüzden onu yalnızca sanal makinede deneyebildim: gerçek bir ekran kartıyla, bir Steam oyunuyla veya Steam Deck ile hiç denenmedi. Görselde örnek veriler var.
+
+Bir şey çalışmazsa [bir issue aç](https://github.com/LossoMarco/minimal-rust-hud/issues): her bildirim memnuniyetle karşılanır, hataları düzeltmeye çalışacağız. Kullandığın dağıtımı, masaüstünü, ekran kartını ve oyunu yaz.
+
+1. `hud-linux-x86_64` dosyasını [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) sayfasından indir.
+2. Dosyanın özelliklerinden veya `chmod +x hud-linux-x86_64` komutuyla çalıştırılabilir yap.
+3. Aç. FPS hemen çalışır; yönetici izni veya sürücü gerekmez.
+
+- 64 bit Intel veya AMD bir bilgisayar ve Ubuntu 20.04 ya da Debian 11 gibi 2020 veya sonrası bir sistem gerekir; X11 veya XWayland'li Wayland ile.
+- Temayı değiştirmek için **Ctrl+Alt+Y** kullan: Ctrl+Alt+T genellikle terminali açar.
+- Doğrudan Wayland üzerinde çizen oyunlar FPS göstermez. Wayland'de kısayollar oyun dışında yanıt vermeyebilir.
+- GNOME'da saatin yanında simge yoktur: **Diğer** sekmesinden çık.
+- Kaldırmak için **Oturum açılınca başlat** seçeneğini kapat, çık, sonra dosyayı ve ayarların bulunduğu `~/.config/hud` klasörünü sil.
+
+Sonraki üç bölüm Windows içindir.
+
 ## Ne kadar hafif
 
 | Oyunda | CPU | RAM | GPU | FPS kaybı |
@@ -112,7 +132,7 @@ Kod imzalama: [Code signing policy](../README.md#code-signing-policy) (İngilizc
 
 ## Derleme
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

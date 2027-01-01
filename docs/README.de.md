@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · **Deutsch** · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Ein leichtes Leistungs-Overlay für Windows-Spiele. Eine einzige Datei mit 1,5 MB, keine Installation.
+Ein leichtes Leistungs-Overlay für Spiele unter Windows, mit einer experimentellen Version für Linux. Eine einzige kleine Datei, keine Installation.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Ein leichtes Leistungs-Overlay für Windows-Spiele. Eine einzige Datei mit 1,5 M
 
 Ändern kannst du sie unter **Mehr**. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
 
+## Linux (experimentell)
+
+![Das HUD auf einem Linux-Desktop, mit Beispieldaten](images/linux.png)
+
+**Diese Version ist kaum getestet.** Ich habe keinen Linux-PC und konnte sie nur in einer virtuellen Maschine ausprobieren: nie mit einer echten Grafikkarte, einem Steam-Spiel oder einem Steam Deck. Das Bild zeigt Beispieldaten.
+
+Wenn etwas nicht funktioniert, [öffne ein Issue](https://github.com/LossoMarco/minimal-rust-hud/issues): Jede Meldung ist willkommen, und wir versuchen, die Fehler zu beheben. Nenne bitte Distribution, Desktop, Grafikkarte und Spiel.
+
+1. Lade `hud-linux-x86_64` unter [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) herunter.
+2. Mach die Datei ausführbar, in ihren Eigenschaften oder mit `chmod +x hud-linux-x86_64`.
+3. Öffne sie. FPS funktionieren sofort, ohne Administratorrechte und ohne Treiber.
+
+- Du brauchst einen 64-Bit-PC mit Intel oder AMD und ein System ab 2020, etwa Ubuntu 20.04 oder Debian 11, mit X11 oder Wayland mit XWayland.
+- Das Design wechselst du mit **Ctrl+Alt+Y**: Ctrl+Alt+T öffnet meist das Terminal.
+- Spiele, die direkt über Wayland zeichnen, zeigen keine FPS. Unter Wayland reagieren die Tastenkürzel außerhalb von Spielen eventuell nicht.
+- GNOME hat kein Symbol neben der Uhr: Beende das HUD unter **Mehr**.
+- Zum Deinstallieren schalte **Beim Anmelden starten** aus, beende das HUD und lösche dann die Datei und `~/.config/hud`, wo die Einstellungen liegen.
+
+Die nächsten drei Abschnitte betreffen Windows.
+
 ## So wenig braucht es
 
 | Im Spiel | CPU | RAM | GPU | FPS-Verlust |
@@ -112,7 +132,7 @@ Codesignatur: [Code signing policy](../README.md#code-signing-policy) (auf Engli
 
 ## Kompilieren
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

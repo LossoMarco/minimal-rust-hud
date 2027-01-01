@@ -6,16 +6,16 @@ Minimal Rust HUD has no account, no telemetry and no ads. The developer does not
 
 ## What is saved on your PC
 
-Everything is in `%APPDATA%\HUD`, as plain text:
+Everything is in `%APPDATA%\HUD` (on Linux, `~/.config/hud`), as plain text:
 
 - **Settings**: theme, colors, values to show, position, shortcuts, alerts, timer and alarm, screensaver and update options. If you save a look for a game, a file with the name of its program is added.
 - **History of your sessions**, up to 200: name of the game, date, duration, FPS, temperatures, power and an estimate of what limited the game.
 
-If you turn on **Start with Windows**, a copy of the app is placed in `C:\Program Files\HUD` and a scheduled task is created for your Windows user.
+If you turn on **Start with Windows**, a copy of the app is placed in `C:\Program Files\HUD` and a scheduled task is created for your Windows user. On Linux, **Start at login** only adds the file `minimal-rust-hud.desktop` to `~/.config/autostart`.
 
 ## What is read but not saved
 
-- Usage, temperatures, clock speeds, memory and power of your PC, and the frames Windows presents, to show them.
+- Usage, temperatures, clock speeds, memory and power of your PC, and the frames that reach the screen, to show them.
 - The program in the foreground and files already on your disk (Steam, Xbox, program icon), to recognize the game and take its colors.
 - While a game is running with **Ping** or the **Packet loss** alert on: the address of the servers the game talks to and the number of packets. The content of the packets is not read.
 - The time of your last mouse or keyboard input, to know when to start the screensaver. What you type is not recorded, and the screen is not captured.
@@ -30,7 +30,7 @@ Nothing is sold or shared with anyone else.
 
 ## How to delete your data
 
-Quit the app and delete `%APPDATA%\HUD`. The steps to remove everything are in [Uninstall](README.md#uninstall).
+Quit the app and delete `%APPDATA%\HUD`, or `~/.config/hud` on Linux. The steps to remove everything are in [Uninstall](README.md#uninstall) for Windows and in [Linux](README.md#linux-experimental).
 
 ## Changes and questions
 

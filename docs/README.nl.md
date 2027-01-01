@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · **Nederlands** · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,5 MB, niets te installeren.
+Een lichte prestatie-overlay voor games op Windows, met een experimentele versie voor Linux. Eén klein bestand, niets te installeren.
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@ Een lichte prestatie-overlay voor Windows-games. Eén bestand van 1,5 MB, niets 
 
 Je wijzigt ze onder **Meer**. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
 
+## Linux (experimenteel)
+
+![De HUD op een Linux-bureaublad, met voorbeeldgegevens](images/linux.png)
+
+**Deze versie is weinig getest.** Ik heb geen Linux-pc en kon haar alleen in een virtuele machine proberen: nooit met een echte videokaart, een Steam-game of een Steam Deck. De afbeelding toont voorbeeldgegevens.
+
+Werkt er iets niet, [open dan een issue](https://github.com/LossoMarco/minimal-rust-hud/issues): elke melding is welkom en we proberen de fouten te verhelpen. Vermeld je distributie, bureaublad, videokaart en game.
+
+1. Download `hud-linux-x86_64` van [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest).
+2. Maak het uitvoerbaar, via de bestandseigenschappen of met `chmod +x hud-linux-x86_64`.
+3. Open het. FPS werkt meteen, zonder beheerdersrechten of stuurprogramma's.
+
+- Je hebt een 64-bits Intel- of AMD-pc nodig en een systeem uit 2020 of later, zoals Ubuntu 20.04 of Debian 11, met X11, of Wayland met XWayland.
+- Het thema wijzig je met **Ctrl+Alt+Y**: Ctrl+Alt+T opent meestal de terminal.
+- Games die rechtstreeks op Wayland tekenen, tonen geen FPS. Op Wayland reageren de sneltoetsen buiten games mogelijk niet.
+- GNOME heeft geen pictogram bij de klok: sluit af via **Meer**.
+- Verwijderen: zet **Starten bij aanmelden** uit, sluit af en verwijder het bestand en `~/.config/hud`, waar de instellingen staan.
+
+De volgende drie delen gaan over Windows.
+
 ## Zo licht is het
 
 | Tijdens het spelen | CPU | RAM | GPU | FPS-verlies |
@@ -112,7 +132,7 @@ Codeondertekening: [Code signing policy](../README.md#code-signing-policy) (in h
 
 ## Compileren
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test

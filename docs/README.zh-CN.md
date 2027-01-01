@@ -2,7 +2,7 @@
 
 [English](../README.md) · [Italiano](README.it.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [Português](README.pt.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **简体中文**
 
-适用于 Windows 游戏的轻量性能悬浮窗。只有一个 1.5 MB 的文件，无需安装。
+适用于 Windows 游戏的轻量性能悬浮窗，另有 Linux 实验版。只有一个小文件，无需安装。
 
 ![Minimal Rust HUD](images/overlay.gif)
 
@@ -71,6 +71,26 @@
 
 可在 **更多** 中修改。设置保存在 `%APPDATA%\HUD\hud.ini`。
 
+## Linux（实验版）
+
+![Linux 桌面上的 HUD（示例数据）](images/linux.png)
+
+**此版本测试很少。** 我没有 Linux 电脑，只能在虚拟机中试用：从未在真实显卡、Steam 游戏或 Steam Deck 上运行过。图中为示例数据。
+
+如果有问题，请[提交 issue](https://github.com/LossoMarco/minimal-rust-hud/issues)：欢迎任何反馈，我们会尽力修复。请注明你使用的发行版、桌面环境、显卡和游戏。
+
+1. 从 [Releases](https://github.com/LossoMarco/minimal-rust-hud/releases/latest) 下载 `hud-linux-x86_64`。
+2. 在文件属性中允许执行，或运行 `chmod +x hud-linux-x86_64`。
+3. 打开即可。FPS 立即可用，不需要管理员权限或驱动。
+
+- 需要 64 位 Intel 或 AMD 电脑，以及 2020 年或更新的系统，例如 Ubuntu 20.04 或 Debian 11，使用 X11，或带有 XWayland 的 Wayland。
+- 切换主题请按 **Ctrl+Alt+Y**：Ctrl+Alt+T 通常会打开终端。
+- 直接在 Wayland 上绘制的游戏不显示 FPS。在 Wayland 下，快捷键在游戏之外可能没有响应。
+- GNOME 的时钟旁没有图标：请在 **更多** 中退出。
+- 卸载时，先关闭 **登录时启动** 并退出，然后删除该文件和保存设置的 `~/.config/hud`。
+
+接下来的三节针对 Windows。
+
 ## 有多轻量
 
 | 游戏中 | CPU | RAM | GPU | FPS 损失 |
@@ -112,7 +132,7 @@ HUD 每天向 GitHub 询问一次是否有新版本，不会发送任何关于�
 
 ## 编译
 
-Rust (MSVC):
+Rust (Windows: MSVC; Linux: GNU):
 
 ```
 cargo test
