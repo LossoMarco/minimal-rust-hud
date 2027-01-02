@@ -48,6 +48,7 @@ Windows oyunları için hafif bir performans katmanı; Linux için deneysel bir 
 - **Oyunda**: FPS, kare ritmi, sıcaklıklar, kullanım, saat hızları, bellek, güç, ping ve paket kaybı
 - **Oyundan sonra**: ortalamaların ve seni neyin yavaşlattığına dair tahminle bir kart, ayrıca oturum geçmişi
 - **Saat**: yapraklı, sayaç, alarm ve kapatabileceğin bir tik tak sesiyle
+- **Müzik**: Spotify uygulamasında çalan parça; HUD'da, panelde ve ekran koruyucuda görünür. Panelden veya kısayollarla duraklatabilir ya da parça değiştirebilirsin, oturum açman gerekmez
 - **Uyarılar**: sıcaklık, dolu bellek, takılmalar, kayıp paketler. Sen açana kadar kapalıdır
 - **Senin görünümün**: hazır renkler, oyundan alınan renkler, her oyun için ayrı görünüm
 - **Ekran koruyucu**: her tema için iki olmak üzere altı stil, büyük bir saat ve senin değerlerin. Windows ekranı kapatmadan hemen önce başlar, oyun veya video sırasında asla başlamaz. **Diğer** sekmesinden ayarlanır
@@ -68,8 +69,11 @@ Windows oyunları için hafif bir performans katmanı; Linux için deneysel bir 
 | Ctrl+Alt+G | genişlet veya küçült |
 | Ctrl+Alt+H | göster veya gizle |
 | Ctrl+Alt+P | paneli aç |
+| Ctrl+Alt+M | müziği duraklat veya sürdür |
+| Ctrl+Alt+, | önceki parça |
+| Ctrl+Alt+. | sonraki parça |
 
-**Diğer** sekmesinden değiştirebilirsin. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
+**Diğer** sekmesinden değiştirebilirsin. Müzik kısayolları yalnızca Spotify açıkken çalışır. Ayarlar `%APPDATA%\HUD\hud.ini` dosyasındadır.
 
 ## Linux (deneysel)
 
@@ -87,6 +91,7 @@ Bir şey çalışmazsa [bir issue aç](https://github.com/LossoMarco/minimal-rus
 - Temayı değiştirmek için **Ctrl+Alt+Y** kullan: Ctrl+Alt+T genellikle terminali açar.
 - Doğrudan Wayland üzerinde çizen oyunlar FPS göstermez. Wayland'de kısayollar oyun dışında yanıt vermeyebilir.
 - GNOME'da saatin yanında simge yoktur: **Diğer** sekmesinden çık.
+- Müzik yalnızca simüle edilmiş bir Spotify ile denendi ve kapak gösterilmez.
 - Kaldırmak için **Oturum açılınca başlat** seçeneğini kapat, çık, sonra dosyayı ve ayarların bulunduğu `~/.config/hud` klasörünü sil.
 
 Sonraki üç bölüm Windows içindir.
@@ -104,7 +109,7 @@ Ryzen 7 7800X3D ve RTX 5070 üzerinde, gerçek uygulama ve 120–144 fps'lik ben
 
 HUD'u CPU çizer ve saniyede bir yeniler, bu yüzden ekran kartını oyunun elinden almaz. FPS kaybı ortalamadır ve testin hata payı içindedir. Grafikler açıkken en yavaş kareler (%1 düşük) en fazla %6 düştü.
 
-Ekran koruyucu açıkken CPU, stile göre %0,2 ile %2,1 arasındadır; RAM yaklaşık 60 MB'dır.
+Ekran koruyucu açıkken CPU, stile göre %0,2 ile %2,1 arasındadır; RAM yaklaşık 60 MB'dır. Müzik yaklaşık 2 MB ekler.
 
 ## Bilinmesi gerekenler
 
@@ -122,7 +127,7 @@ Ekran koruyucu açıkken CPU, stile göre %0,2 ile %2,1 arasındadır; RAM yakla
 
 ## Gizlilik
 
-Hesap yok, telemetri yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimiçi bir oyun sırasında HUD, gecikmeyi ölçmek için oyunun sunucusuna veya yanıt veren en yakın noktaya saniyede bir boş ping gönderir. Durdurmak için **Ping** değerini ve **Paket kaybı** uyarısını kapat. Sürücü düğmesi PawnIO indirmesini yalnızca sen bastığında başlatır.
+Hesap yok, telemetri yok: ayarlar ve oturumlar bilgisayarında kalır. Çevrimiçi bir oyun sırasında HUD, gecikmeyi ölçmek için oyunun sunucusuna veya yanıt veren en yakın noktaya saniyede bir boş ping gönderir. Durdurmak için **Ping** değerini ve **Paket kaybı** uyarısını kapat. Sürücü düğmesi PawnIO indirmesini yalnızca sen bastığında başlatır. **Müzik** açıkken HUD, Spotify'da ne çaldığını sisteme sorar: hiçbir şey kaydedilmez veya gönderilmez.
 
 HUD günde bir kez GitHub'a yeni sürüm olup olmadığını sorar; senin veya bilgisayarın hakkında hiçbir şey göndermez. Durdurmak için **Diğer** sekmesinde **Güncellemeleri ara** seçeneğini kapat. winget ile yüklenen kopyalar denetlemez: onları winget günceller.
 

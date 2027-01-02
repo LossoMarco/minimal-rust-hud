@@ -48,6 +48,7 @@ Un overlay de performances léger pour les jeux Windows, avec une version expér
 - **En jeu** : FPS, rythme des images, températures, utilisation, fréquences, mémoire, consommation, ping et paquets perdus
 - **Après la partie** : une carte avec vos moyennes et une estimation de ce qui vous a freiné, plus l'historique des sessions
 - **Horloge** : à palettes, avec minuteur, alarme et un tic-tac que vous pouvez couper
+- **Musique** : le titre en cours dans l'application Spotify, affiché dans le HUD, le panneau et l'économiseur d'écran. Pause et changement de titre depuis le panneau ou avec les raccourcis, sans connexion à un compte
 - **Alertes** : chaleur, mémoire pleine, saccades, paquets perdus. Elles restent désactivées tant que vous ne les activez pas
 - **Votre style** : palettes prêtes, couleurs tirées du jeu, un aspect différent pour chaque jeu
 - **Économiseur d'écran** : six styles, deux par thème, avec une grande horloge et vos valeurs. Il démarre juste avant que Windows éteigne l'écran, jamais pendant un jeu ou une vidéo. Il se règle dans **Plus**
@@ -68,8 +69,11 @@ Un overlay de performances léger pour les jeux Windows, avec une version expér
 | Ctrl+Alt+G | agrandir ou réduire |
 | Ctrl+Alt+H | afficher ou masquer |
 | Ctrl+Alt+P | ouvrir le panneau |
+| Ctrl+Alt+M | mettre en pause ou reprendre la musique |
+| Ctrl+Alt+, | titre précédent |
+| Ctrl+Alt+. | titre suivant |
 
-Ils se modifient dans **Plus**. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
+Ils se modifient dans **Plus**. Ceux de la musique ne fonctionnent que lorsque Spotify est ouvert. Les réglages sont dans `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (expérimental)
 
@@ -87,6 +91,7 @@ Si quelque chose ne fonctionne pas, [ouvrez un ticket](https://github.com/LossoM
 - Pour changer de thème, appuyez sur **Ctrl+Alt+Y** : Ctrl+Alt+T ouvre en général le terminal.
 - Les jeux qui dessinent directement sur Wayland n'affichent pas les FPS. Sous Wayland, les raccourcis peuvent ne pas répondre hors des jeux.
 - GNOME n'a pas d'icône près de l'horloge : quittez depuis **Plus**.
+- La musique n'a été essayée qu'avec un Spotify simulé, et la pochette ne s'affiche pas.
 - Pour désinstaller, désactivez **Lancer à la connexion**, quittez, puis supprimez le fichier et `~/.config/hud`, où sont les réglages.
 
 Les trois sections suivantes concernent Windows.
@@ -104,7 +109,7 @@ Mesures sur Ryzen 7 7800X3D et RTX 5070, avec la vraie application et un jeu sim
 
 Le HUD est dessiné par le CPU et s'actualise une fois par seconde : il ne prend pas la carte graphique au jeu. Les FPS perdus sont une moyenne, dans la marge d'erreur du test. Avec les courbes ouvertes, les images les plus lentes (1 % bas) ont baissé de 6 % au maximum.
 
-Avec l'économiseur d'écran ouvert, le CPU va de 0,2 % à 2,1 % selon le style, et la RAM est d'environ 60 Mo.
+Avec l'économiseur d'écran ouvert, le CPU va de 0,2 % à 2,1 % selon le style, et la RAM est d'environ 60 Mo. La musique ajoute environ 2 Mo.
 
 ## À savoir
 
@@ -122,7 +127,7 @@ Avec l'économiseur d'écran ouvert, le CPU va de 0,2 % à 2,1 % selon le style,
 
 ## Confidentialité
 
-Aucun compte, aucune télémétrie : réglages et sessions restent sur votre PC. Pendant un jeu en ligne, le HUD envoie un ping vide par seconde au serveur du jeu, ou au point le plus proche qui répond, pour mesurer le délai. Pour l'arrêter, désactivez **Ping** et l'alerte **Paquets perdus**. Le bouton du pilote lance le téléchargement de PawnIO, uniquement quand vous le pressez.
+Aucun compte, aucune télémétrie : réglages et sessions restent sur votre PC. Pendant un jeu en ligne, le HUD envoie un ping vide par seconde au serveur du jeu, ou au point le plus proche qui répond, pour mesurer le délai. Pour l'arrêter, désactivez **Ping** et l'alerte **Paquets perdus**. Le bouton du pilote lance le téléchargement de PawnIO, uniquement quand vous le pressez. Avec **Musique** activé, le HUD demande au système ce que joue Spotify : rien n'est enregistré ni envoyé.
 
 Une fois par jour, le HUD demande à GitHub s'il existe une nouvelle version, sans rien envoyer sur vous ou votre PC. Pour l'arrêter, désactivez **Chercher les mises à jour** dans **Plus**. Les copies installées avec winget ne vérifient pas : winget les met à jour.
 

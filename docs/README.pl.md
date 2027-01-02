@@ -48,6 +48,7 @@ Lekka nakładka wydajności do gier w Windows, z eksperymentalną wersją dla sy
 - **W grze**: FPS, rytm klatek, temperatury, użycie, taktowanie, pamięć, pobór mocy, ping i utrata pakietów
 - **Po grze**: kartka ze średnimi i szacunkiem, co hamowało, oraz historia sesji
 - **Zegar**: klapkowy, z minutnikiem, budzikiem i tykaniem, które można wyłączyć
+- **Muzyka**: utwór odtwarzany w aplikacji Spotify, widoczny w HUD, panelu i wygaszaczu ekranu. Pauza i zmiana utworu z panelu lub skrótami, bez logowania
 - **Alerty**: wysoka temperatura, pełna pamięć, przycięcia, utracone pakiety. Są wyłączone, dopóki ich nie włączysz
 - **Twój wygląd**: gotowe palety, kolory z gry, inny wygląd dla każdej gry
 - **Wygaszacz ekranu**: sześć stylów, po dwa na motyw, z dużym zegarem i twoimi wartościami. Włącza się tuż przed wyłączeniem ekranu przez Windows, nigdy podczas gry ani filmu. Ustawisz go w zakładce **Więcej**
@@ -68,8 +69,11 @@ Lekka nakładka wydajności do gier w Windows, z eksperymentalną wersją dla sy
 | Ctrl+Alt+G | rozwiń lub zwiń |
 | Ctrl+Alt+H | pokaż lub ukryj |
 | Ctrl+Alt+P | otwórz panel |
+| Ctrl+Alt+M | wstrzymaj lub wznów muzykę |
+| Ctrl+Alt+, | poprzedni utwór |
+| Ctrl+Alt+. | następny utwór |
 
-Zmienisz je w zakładce **Więcej**. Ustawienia są w `%APPDATA%\HUD\hud.ini`.
+Zmienisz je w zakładce **Więcej**. Skróty muzyki działają tylko przy otwartym Spotify. Ustawienia są w `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (wersja eksperymentalna)
 
@@ -87,6 +91,7 @@ Jeśli coś nie działa, [otwórz zgłoszenie](https://github.com/LossoMarco/min
 - Motyw zmienisz skrótem **Ctrl+Alt+Y**: Ctrl+Alt+T zwykle otwiera terminal.
 - Gry rysujące bezpośrednio w Waylandzie nie pokazują FPS. W Waylandzie skróty mogą nie działać poza grami.
 - GNOME nie ma ikony przy zegarze: zamknij HUD w zakładce **Więcej**.
+- Muzykę sprawdzono tylko z symulowanym Spotify, a okładka nie jest wyświetlana.
 - Aby odinstalować, wyłącz **Uruchamiaj po zalogowaniu**, zamknij HUD i usuń plik oraz `~/.config/hud`, gdzie są ustawienia.
 
 Kolejne trzy sekcje dotyczą Windows.
@@ -104,7 +109,7 @@ Pomiar na Ryzen 7 7800X3D i RTX 5070, z prawdziwą aplikacją i symulowaną grą
 
 HUD jest rysowany przez CPU i odświeżany raz na sekundę, więc nie odbiera grze karty graficznej. Strata FPS to średnia, mieści się w granicach błędu pomiaru. Przy otwartych wykresach najwolniejsze klatki (1% low) spadły o maksymalnie 6%.
 
-Przy otwartym wygaszaczu CPU to od 0,2% do 2,1% zależnie od stylu, a RAM około 60 MB.
+Przy otwartym wygaszaczu CPU to od 0,2% do 2,1% zależnie od stylu, a RAM około 60 MB. Muzyka zajmuje dodatkowo około 2 MB.
 
 ## Warto wiedzieć
 
@@ -122,7 +127,7 @@ Przy otwartym wygaszaczu CPU to od 0,2% do 2,1% zależnie od stylu, a RAM około
 
 ## Prywatność
 
-Bez konta, bez telemetrii: ustawienia i sesje zostają na twoim komputerze. Podczas gry online HUD wysyła jeden pusty ping na sekundę do serwera gry lub do najbliższego punktu, który odpowiada, aby zmierzyć opóźnienie. Aby to zatrzymać, wyłącz **Ping** i alert **Utrata pakietów**. Przycisk sterownika rozpoczyna pobieranie PawnIO, tylko gdy go naciśniesz.
+Bez konta, bez telemetrii: ustawienia i sesje zostają na twoim komputerze. Podczas gry online HUD wysyła jeden pusty ping na sekundę do serwera gry lub do najbliższego punktu, który odpowiada, aby zmierzyć opóźnienie. Aby to zatrzymać, wyłącz **Ping** i alert **Utrata pakietów**. Przycisk sterownika rozpoczyna pobieranie PawnIO, tylko gdy go naciśniesz. Gdy **Muzyka** jest włączona, HUD pyta system, co gra Spotify: niczego nie zapisuje ani nie wysyła.
 
 Raz dziennie HUD pyta GitHub, czy jest nowa wersja, nie wysyłając niczego o tobie ani o twoim komputerze. Aby to zatrzymać, wyłącz **Szukaj aktualizacji** w zakładce **Więcej**. Kopie zainstalowane przez winget nie sprawdzają: aktualizuje je winget.
 

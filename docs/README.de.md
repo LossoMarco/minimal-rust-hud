@@ -48,6 +48,7 @@ Ein leichtes Leistungs-Overlay für Spiele unter Windows, mit einer experimentel
 - **Im Spiel**: FPS, Bildrhythmus, Temperaturen, Auslastung, Taktraten, Speicher, Verbrauch, Ping und Paketverlust
 - **Nach dem Spiel**: eine Karte mit deinen Mittelwerten und einer Schätzung, was gebremst hat, dazu der Verlauf deiner Sitzungen
 - **Uhr**: mit Klappziffern, Timer, Wecker und einem Ticken, das sich abschalten lässt
+- **Musik**: der laufende Titel aus der Spotify-App, im HUD, im Panel und im Bildschirmschoner. Pausieren und Überspringen geht im Panel oder mit den Tastenkürzeln, ohne Anmeldung
 - **Hinweise**: Hitze, voller Speicher, Ruckler, verlorene Pakete. Sie sind aus, bis du sie einschaltest
 - **Dein Aussehen**: fertige Farbpaletten, Farben aus dem Spiel, ein eigenes Aussehen für jedes Spiel
 - **Bildschirmschoner**: sechs Stile, zwei pro Design, mit großer Uhr und deinen Werten. Er startet kurz bevor Windows den Bildschirm ausschaltet, nie während eines Spiels oder Videos. Einstellen kannst du ihn unter **Mehr**
@@ -68,8 +69,11 @@ Ein leichtes Leistungs-Overlay für Spiele unter Windows, mit einer experimentel
 | Ctrl+Alt+G | erweitern oder verkleinern |
 | Ctrl+Alt+H | ein- oder ausblenden |
 | Ctrl+Alt+P | Panel öffnen |
+| Ctrl+Alt+M | Musik anhalten oder fortsetzen |
+| Ctrl+Alt+, | vorheriger Titel |
+| Ctrl+Alt+. | nächster Titel |
 
-Ändern kannst du sie unter **Mehr**. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
+Ändern kannst du sie unter **Mehr**. Die für die Musik gelten nur, solange Spotify geöffnet ist. Die Einstellungen liegen in `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (experimentell)
 
@@ -87,6 +91,7 @@ Wenn etwas nicht funktioniert, [öffne ein Issue](https://github.com/LossoMarco/
 - Das Design wechselst du mit **Ctrl+Alt+Y**: Ctrl+Alt+T öffnet meist das Terminal.
 - Spiele, die direkt über Wayland zeichnen, zeigen keine FPS. Unter Wayland reagieren die Tastenkürzel außerhalb von Spielen eventuell nicht.
 - GNOME hat kein Symbol neben der Uhr: Beende das HUD unter **Mehr**.
+- Die Musik wurde nur mit einem simulierten Spotify ausprobiert, und das Cover wird nicht angezeigt.
 - Zum Deinstallieren schalte **Beim Anmelden starten** aus, beende das HUD und lösche dann die Datei und `~/.config/hud`, wo die Einstellungen liegen.
 
 Die nächsten drei Abschnitte betreffen Windows.
@@ -104,7 +109,7 @@ Gemessen mit Ryzen 7 7800X3D und RTX 5070, mit der echten App und einem simulier
 
 Das HUD wird von der CPU gezeichnet und einmal pro Sekunde aktualisiert. So nimmt es dem Spiel keine Grafikleistung weg. Der FPS-Verlust ist ein Mittelwert und liegt im Rahmen der Messungenauigkeit. Mit geöffneten Diagrammen sanken die langsamsten Bilder (1 % Low) um bis zu 6 %.
 
-Bei geöffnetem Bildschirmschoner liegt die CPU je nach Stil bei 0,2 % bis 2,1 %, der RAM bei etwa 60 MB.
+Bei geöffnetem Bildschirmschoner liegt die CPU je nach Stil bei 0,2 % bis 2,1 %, der RAM bei etwa 60 MB. Die Musik braucht etwa 2 MB mehr.
 
 ## Gut zu wissen
 
@@ -122,7 +127,7 @@ Bei geöffnetem Bildschirmschoner liegt die CPU je nach Stil bei 0,2 % bis 2,1 %
 
 ## Datenschutz
 
-Kein Konto, keine Telemetrie: Einstellungen und Sitzungen bleiben auf deinem PC. Während eines Online-Spiels sendet das HUD einen leeren Ping pro Sekunde an den Spielserver oder an den nächsten Punkt, der antwortet, um die Verzögerung zu messen. Zum Abschalten deaktiviere **Ping** und die Warnung **Paketverlust**. Die Treiber-Schaltfläche startet den Download von PawnIO, nur wenn du sie drückst.
+Kein Konto, keine Telemetrie: Einstellungen und Sitzungen bleiben auf deinem PC. Während eines Online-Spiels sendet das HUD einen leeren Ping pro Sekunde an den Spielserver oder an den nächsten Punkt, der antwortet, um die Verzögerung zu messen. Zum Abschalten deaktiviere **Ping** und die Warnung **Paketverlust**. Die Treiber-Schaltfläche startet den Download von PawnIO, nur wenn du sie drückst. Ist **Musik** eingeschaltet, fragt das HUD das System, was Spotify spielt: Nichts davon wird gespeichert oder gesendet.
 
 Einmal am Tag fragt das HUD bei GitHub nach einer neuen Version, ohne etwas über dich oder deinen PC zu senden. Zum Abschalten deaktiviere **Nach Updates suchen** unter **Mehr**. Mit winget installierte Kopien prüfen nicht: winget aktualisiert sie.
 

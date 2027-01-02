@@ -48,6 +48,7 @@ A lightweight performance overlay for games on Windows, with an experimental ver
 - **In game**: FPS, frame rhythm, temperatures, usage, clock speeds, memory, power, ping and packet loss
 - **After the game**: a card with your averages and an estimate of what held you back, plus the history of your sessions
 - **Clock**: split-flap, with timer, alarm and a ticking sound you can switch off
+- **Music**: the song playing in the Spotify app, shown in the HUD, the panel and the screensaver. Pause or skip from the panel or with the shortcuts, no sign-in needed
 - **Alerts**: heat, full memory, stutters, lost packets. They stay off until you turn them on
 - **Your look**: ready-made palettes, colors taken from the game, a different look for each game
 - **Screensaver**: six styles, two per theme, with a large clock and your values. It starts just before Windows turns the screen off, never during a game or a video. Set it up in **More**
@@ -68,8 +69,11 @@ A lightweight performance overlay for games on Windows, with an experimental ver
 | Ctrl+Alt+G | expand or shrink |
 | Ctrl+Alt+H | show or hide |
 | Ctrl+Alt+P | open the panel |
+| Ctrl+Alt+M | pause or resume the music |
+| Ctrl+Alt+, | previous song |
+| Ctrl+Alt+. | next song |
 
-You can change them in **More**. Settings are saved in `%APPDATA%\HUD\hud.ini`.
+You can change them in **More**. The music ones work only while Spotify is open. Settings are saved in `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (experimental)
 
@@ -87,6 +91,7 @@ If something does not work, [open an issue](https://github.com/LossoMarco/minima
 - To change theme, press **Ctrl+Alt+Y**: Ctrl+Alt+T usually opens the terminal.
 - Games that draw directly on Wayland do not show FPS. On Wayland, the shortcuts may not respond outside games.
 - GNOME has no icon near the clock: quit from **More**.
+- Music has only been tried with a simulated Spotify, and the cover is not shown.
 - To uninstall, turn off **Start at login**, quit, then delete the file and `~/.config/hud`, where the settings are.
 
 The next three sections are about Windows.
@@ -104,7 +109,7 @@ Measured on a Ryzen 7 7800X3D and an RTX 5070, with the real app and a simulated
 
 The HUD is drawn by the CPU and updates once a second, so it does not take the graphics card away from the game. The FPS lost are an average, within the margin of error of the test. With the charts open, the slowest frames (1% low) dropped by up to 6%.
 
-With the screensaver open, CPU goes from 0.2% to 2.1% depending on the style, and RAM is about 60 MB.
+With the screensaver open, CPU goes from 0.2% to 2.1% depending on the style, and RAM is about 60 MB. Music adds about 2 MB.
 
 ## Good to know
 
@@ -122,7 +127,7 @@ With the screensaver open, CPU goes from 0.2% to 2.1% depending on the style, an
 
 ## Privacy
 
-No account, no telemetry: your settings and sessions stay on your PC. While an online game is running, the HUD sends one empty ping per second to the game's server, or to the nearest point that answers, to measure the delay. To stop it, turn off **Ping** and the **Packet loss** alert. The driver button starts the PawnIO download, only when you press it.
+No account, no telemetry: your settings and sessions stay on your PC. While an online game is running, the HUD sends one empty ping per second to the game's server, or to the nearest point that answers, to measure the delay. To stop it, turn off **Ping** and the **Packet loss** alert. The driver button starts the PawnIO download, only when you press it. With **Music** on, the HUD asks the system what Spotify is playing: nothing is saved or sent.
 
 Once a day the HUD asks GitHub whether there is a new version, without sending anything about you or your PC. To stop it, turn off **Check for updates** in **More**. Copies installed with winget do not check: winget updates them.
 

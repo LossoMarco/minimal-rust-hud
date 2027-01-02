@@ -1,6 +1,6 @@
 # Privacy policy
 
-Minimal Rust HUD, last updated 1 January 2027.
+Minimal Rust HUD, last updated 2 January 2027.
 
 Minimal Rust HUD has no account, no telemetry and no ads. The developer does not receive any data from the app. What the app saves stays on your PC.
 
@@ -18,6 +18,7 @@ If you turn on **Start with Windows**, a copy of the app is placed in `C:\Progra
 - Usage, temperatures, clock speeds, memory and power of your PC, and the frames that reach the screen, to show them.
 - The program in the foreground and files already on your disk (Steam, Xbox, program icon), to recognize the game and take its colors.
 - While a game is running with **Ping** or the **Packet loss** alert on: the address of the servers the game talks to and the number of packets. The content of the packets is not read.
+- With **Music** on, in the HUD or in the screensaver: title, artist, cover, position and state of the song in the Spotify app. The app asks the operating system for them and does not connect to Spotify or to your account. Other programs that play audio are ignored.
 - The time of your last mouse or keyboard input, to know when to start the screensaver. What you type is not recorded, and the screen is not captured.
 
 ## What goes over the network

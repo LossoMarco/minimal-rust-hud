@@ -48,6 +48,7 @@ Um overlay de desempenho leve para jogos no Windows, com uma versão experimenta
 - **No jogo**: FPS, ritmo dos quadros, temperaturas, utilização, frequências, memória, consumo, ping e pacotes perdidos
 - **No fim do jogo**: um cartão com as suas médias e uma estimativa do que o travou, mais o histórico das sessões
 - **Relógio**: de palhetas, com timer, alarme e um tiquetaque que pode desligar
+- **Música**: a faixa em reprodução na aplicação Spotify, no HUD, no painel e na proteção de ecrã. Pause ou mude de faixa no painel ou com os atalhos, sem iniciar sessão
 - **Alertas**: calor, memória cheia, soluços, pacotes perdidos. Ficam desligados até os ativar
 - **O seu aspeto**: combinações prontas, cores tiradas do jogo, um aspeto diferente para cada jogo
 - **Proteção de ecrã**: seis estilos, dois por tema, com um relógio grande e os seus valores. Começa pouco antes de o Windows desligar o ecrã, nunca durante um jogo ou um vídeo. Ajusta-se em **Mais**
@@ -68,8 +69,11 @@ Um overlay de desempenho leve para jogos no Windows, com uma versão experimenta
 | Ctrl+Alt+G | expandir ou reduzir |
 | Ctrl+Alt+H | mostrar ou ocultar |
 | Ctrl+Alt+P | abrir o painel |
+| Ctrl+Alt+M | pausar ou retomar a música |
+| Ctrl+Alt+, | faixa anterior |
+| Ctrl+Alt+. | faixa seguinte |
 
-Mudam-se em **Mais**. As definições ficam em `%APPDATA%\HUD\hud.ini`.
+Mudam-se em **Mais**. Os da música só funcionam com o Spotify aberto. As definições ficam em `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (experimental)
 
@@ -87,6 +91,7 @@ Se algo não funcionar, [abra um issue](https://github.com/LossoMarco/minimal-ru
 - Para mudar de tema prima **Ctrl+Alt+Y**: Ctrl+Alt+T costuma abrir o terminal.
 - Os jogos que desenham diretamente em Wayland não mostram os FPS. Em Wayland, os atalhos podem não responder fora dos jogos.
 - O GNOME não tem ícone junto ao relógio: saia em **Mais**.
+- A música só foi experimentada com um Spotify simulado, e a capa não aparece.
 - Para desinstalar, desligue **Iniciar com a sessão**, saia e apague o ficheiro e `~/.config/hud`, onde estão as definições.
 
 As três secções seguintes são sobre o Windows.
@@ -104,7 +109,7 @@ Medido num Ryzen 7 7800X3D com uma RTX 5070, com a aplicação real e um jogo si
 
 O HUD é desenhado pela CPU e atualiza uma vez por segundo, por isso não tira a placa gráfica ao jogo. Os FPS perdidos são uma média, dentro da margem de erro do teste. Com os gráficos abertos, os quadros mais lentos (1% baixo) desceram até 6%.
 
-Com a proteção de ecrã aberta, a CPU vai de 0,2% a 2,1% conforme o estilo, e a RAM é de cerca de 60 MB.
+Com a proteção de ecrã aberta, a CPU vai de 0,2% a 2,1% conforme o estilo, e a RAM é de cerca de 60 MB. A música acrescenta cerca de 2 MB.
 
 ## Convém saber
 
@@ -122,7 +127,7 @@ Com a proteção de ecrã aberta, a CPU vai de 0,2% a 2,1% conforme o estilo, e 
 
 ## Privacidade
 
-Sem conta, sem telemetria: as definições e as sessões ficam no seu PC. Durante um jogo online, o HUD envia um ping vazio por segundo ao servidor do jogo, ou ao ponto mais próximo que responda, para medir o atraso. Para o parar, desligue **Ping** e o aviso **Pacotes perdidos**. O botão do driver inicia a transferência do PawnIO, apenas quando o prime.
+Sem conta, sem telemetria: as definições e as sessões ficam no seu PC. Durante um jogo online, o HUD envia um ping vazio por segundo ao servidor do jogo, ou ao ponto mais próximo que responda, para medir o atraso. Para o parar, desligue **Ping** e o aviso **Pacotes perdidos**. O botão do driver inicia a transferência do PawnIO, apenas quando o prime. Com **Música** ligado, o HUD pergunta ao sistema o que o Spotify está a tocar: nada é guardado nem enviado.
 
 Uma vez por dia, o HUD pergunta ao GitHub se há uma versão nova, sem enviar nada sobre si ou o seu PC. Para o parar, desligue **Procurar atualizações** em **Mais**. As cópias instaladas com o winget não verificam: é o winget que as atualiza.
 

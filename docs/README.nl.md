@@ -48,6 +48,7 @@ Een lichte prestatie-overlay voor games op Windows, met een experimentele versie
 - **Tijdens het spelen**: FPS, beeldritme, temperaturen, gebruik, kloksnelheden, geheugen, verbruik, ping en pakketverlies
 - **Na het spelen**: een kaart met je gemiddelden en een schatting van wat je afremde, plus de historie van je sessies
 - **Klok**: met klapcijfers, timer, wekker en getik dat je kunt uitzetten
+- **Muziek**: het nummer dat in de Spotify-app speelt, in de HUD, het paneel en de schermbeveiliging. Pauzeren en overslaan doe je in het paneel of met de sneltoetsen, zonder in te loggen
 - **Meldingen**: hitte, vol geheugen, haperingen, verloren pakketten. Ze staan uit tot je ze aanzet
 - **Jouw uiterlijk**: kant-en-klare kleuren, kleuren uit het spel, een ander uiterlijk per spel
 - **Schermbeveiliging**: zes stijlen, twee per thema, met een grote klok en jouw waarden. Hij start vlak voordat Windows het scherm uitzet, nooit tijdens een spel of video. Je stelt hem in onder **Meer**
@@ -68,8 +69,11 @@ Een lichte prestatie-overlay voor games op Windows, met een experimentele versie
 | Ctrl+Alt+G | uit- of invouwen |
 | Ctrl+Alt+H | tonen of verbergen |
 | Ctrl+Alt+P | paneel openen |
+| Ctrl+Alt+M | muziek pauzeren of hervatten |
+| Ctrl+Alt+, | vorig nummer |
+| Ctrl+Alt+. | volgend nummer |
 
-Je wijzigt ze onder **Meer**. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
+Je wijzigt ze onder **Meer**. Die voor de muziek werken alleen als Spotify open is. De instellingen staan in `%APPDATA%\HUD\hud.ini`.
 
 ## Linux (experimenteel)
 
@@ -87,6 +91,7 @@ Werkt er iets niet, [open dan een issue](https://github.com/LossoMarco/minimal-r
 - Het thema wijzig je met **Ctrl+Alt+Y**: Ctrl+Alt+T opent meestal de terminal.
 - Games die rechtstreeks op Wayland tekenen, tonen geen FPS. Op Wayland reageren de sneltoetsen buiten games mogelijk niet.
 - GNOME heeft geen pictogram bij de klok: sluit af via **Meer**.
+- De muziek is alleen geprobeerd met een gesimuleerde Spotify, en de hoes wordt niet getoond.
 - Verwijderen: zet **Starten bij aanmelden** uit, sluit af en verwijder het bestand en `~/.config/hud`, waar de instellingen staan.
 
 De volgende drie delen gaan over Windows.
@@ -104,7 +109,7 @@ Gemeten op een Ryzen 7 7800X3D met een RTX 5070, met de echte app en een gesimul
 
 De HUD wordt door de CPU getekend en één keer per seconde bijgewerkt, dus het spel houdt de videokaart voor zich. Het FPS-verlies is een gemiddelde en valt binnen de foutmarge van de test. Met de grafieken open daalden de traagste beelden (1% laag) met hoogstens 6%.
 
-Met de schermbeveiliging open gebruikt de CPU 0,2% tot 2,1%, afhankelijk van de stijl, en is het RAM-gebruik ongeveer 60 MB.
+Met de schermbeveiliging open gebruikt de CPU 0,2% tot 2,1%, afhankelijk van de stijl, en is het RAM-gebruik ongeveer 60 MB. De muziek kost ongeveer 2 MB extra.
 
 ## Goed om te weten
 
@@ -122,7 +127,7 @@ Met de schermbeveiliging open gebruikt de CPU 0,2% tot 2,1%, afhankelijk van de 
 
 ## Privacy
 
-Geen account, geen telemetrie: instellingen en sessies blijven op je pc. Tijdens een online spel stuurt de HUD één lege ping per seconde naar de spelserver, of naar het dichtstbijzijnde punt dat antwoordt, om de vertraging te meten. Zet **Ping** en de melding **Pakketverlies** uit om dit te stoppen. De knop voor het stuurprogramma start de download van PawnIO, alleen als je erop drukt.
+Geen account, geen telemetrie: instellingen en sessies blijven op je pc. Tijdens een online spel stuurt de HUD één lege ping per seconde naar de spelserver, of naar het dichtstbijzijnde punt dat antwoordt, om de vertraging te meten. Zet **Ping** en de melding **Pakketverlies** uit om dit te stoppen. De knop voor het stuurprogramma start de download van PawnIO, alleen als je erop drukt. Met **Muziek** aan vraagt de HUD aan het systeem wat Spotify speelt: er wordt niets opgeslagen of verstuurd.
 
 Eén keer per dag vraagt de HUD aan GitHub of er een nieuwe versie is, zonder iets over jou of je pc te sturen. Zet **Zoeken naar updates** onder **Meer** uit om dit te stoppen. Kopieën die met winget zijn geïnstalleerd controleren niet: winget werkt ze bij.
 
