@@ -180,6 +180,18 @@ impl Canvas {
             if at <= a { ring } else { x.hypot(y + k).min((x - end.0).hypot(y - end.1)) }
         })
     }
+    /// Copia un quadrato di punti con l'angolo in alto a sinistra a `x`, `y`, in pixel.
+    pub fn pic(&self, px: &[u8], side: i32, x: i32, y: i32) {
+        let c = self.inside();
+        let (l, t) = (x.max(c[0]), y.max(c[1]));
+        for (i, row) in self.rows([l, t, (x + side).min(c[2]), (y + side).min(c[3])]).enumerate() {
+            let from = (((t - y) + i as i32) * side + l - x) as usize * 4;
+            for (p, q) in row.iter().zip(px[from..].chunks_exact(4)) {
+                let (d, k) = (p.get(), 255 - q[3] as u32);
+                p.set((0..4).fold(0, |v, i| v | (q[i] as u32 + div((d >> (i * 8) & 255) * k)).min(255) << (i * 8)));
+            }
+        }
+    }
     /// Una riga con la linea di base a `y`. I segni si appoggiano su un punto intero, così le lettere restano nitide; quelli schiacciati da una paletta no.
     pub fn text(&self, l: &Line, x: f32, y: f32, c: [f32; 4]) {
         let (m, c, q) = (self.map.get(), ink(c), self.inside());

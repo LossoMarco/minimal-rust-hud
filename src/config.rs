@@ -9,36 +9,37 @@ pub const BG: usize = 4;
 pub const WATT: usize = 5;
 pub const NET: usize = 6;
 pub const CLOCK: usize = 7;
+pub const SONG: usize = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Theme { Blocchi = 0, Capsula = 1, Solari = 2 }
 pub const THEMES: [Theme; 3] = [Theme::Blocchi, Theme::Capsula, Theme::Solari];
 const THEME_KEYS: [&str; 3] = ["blocchi", "capsula", "solari"];
 
-/// Colori di un tema: FPS, GPU, CPU, RAM, sfondo, watt, ping, orologio. In Solari sono i colori delle cifre, oppure delle palette se `solid`.
-pub type Palette = [u32; 8];
+/// Colori di un tema: FPS, GPU, CPU, RAM, sfondo, watt, ping, orologio, musica. In Solari sono i colori delle cifre, oppure delle palette se `solid`.
+pub type Palette = [u32; 9];
 
 pub const PRESETS: [[(&str, Palette); 5]; 3] = [
     [
-        ("Original", [0xffffff, 0x7aa2ff, 0xff8052, 0xffd23f, 0x111111, 0x6fd08c, 0xc4a1ff, 0x6fd08c]),
-        ("Sunset", [0xffe9c4, 0xff9db0, 0xff8052, 0xffc766, 0x2a1420, 0xc79bf2, 0x9db4ff, 0xc79bf2]),
-        ("Ice", [0xffffff, 0xa8e6ff, 0x8fb0ff, 0xcfc4ff, 0x101a2b, 0x9ff0d8, 0xc2f5b8, 0x9ff0d8]),
-        ("Night", [0x24272e, 0x2b4a94, 0x8f3d22, 0x6e5510, 0x0c0d10, 0x2c6146, 0x5a3a80, 0x2c6146]),
-        ("Grays", [0xffffff, 0xd2d2d2, 0xababab, 0xe6e6e6, 0x111111, 0x8c8c8c, 0xc0c0c0, 0x8c8c8c]),
+        ("Original", [0xffffff, 0x7aa2ff, 0xff8052, 0xffd23f, 0x111111, 0x6fd08c, 0xc4a1ff, 0x6fd08c, 0xff9db0]),
+        ("Sunset", [0xffe9c4, 0xff9db0, 0xff8052, 0xffc766, 0x2a1420, 0xc79bf2, 0x9db4ff, 0xc79bf2, 0xffc4d0]),
+        ("Ice", [0xffffff, 0xa8e6ff, 0x8fb0ff, 0xcfc4ff, 0x101a2b, 0x9ff0d8, 0xc2f5b8, 0x9ff0d8, 0xf3c9ea]),
+        ("Night", [0x24272e, 0x2b4a94, 0x8f3d22, 0x6e5510, 0x0c0d10, 0x2c6146, 0x5a3a80, 0x2c6146, 0x8a2f4d]),
+        ("Grays", [0xffffff, 0xd2d2d2, 0xababab, 0xe6e6e6, 0x111111, 0x8c8c8c, 0xc0c0c0, 0x8c8c8c, 0x9c9c9c]),
     ],
     [
-        ("Aqua", [0x7fe0d0, 0x7fe0d0, 0x7fe0d0, 0x7fe0d0, 0x101517, 0x7fe0d0, 0x7fe0d0, 0xffffff]),
-        ("Amber", [0xffb86b, 0xffb86b, 0xffb86b, 0xffb86b, 0x17130e, 0xffb86b, 0xffb86b, 0xffffff]),
-        ("Pink", [0xff9db0, 0xff9db0, 0xff9db0, 0xff9db0, 0x1a1215, 0xff9db0, 0xff9db0, 0xffffff]),
-        ("Mixed", [0xffffff, 0x7aa2ff, 0xff8052, 0xffd23f, 0x121316, 0x6fd08c, 0xc4a1ff, 0xffffff]),
-        ("White", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0x111111, 0xffffff, 0xffffff, 0xffffff]),
+        ("Aqua", [0x7fe0d0, 0x7fe0d0, 0x7fe0d0, 0x7fe0d0, 0x101517, 0x7fe0d0, 0x7fe0d0, 0xffffff, 0x7fe0d0]),
+        ("Amber", [0xffb86b, 0xffb86b, 0xffb86b, 0xffb86b, 0x17130e, 0xffb86b, 0xffb86b, 0xffffff, 0xffb86b]),
+        ("Pink", [0xff9db0, 0xff9db0, 0xff9db0, 0xff9db0, 0x1a1215, 0xff9db0, 0xff9db0, 0xffffff, 0xff9db0]),
+        ("Mixed", [0xffffff, 0x7aa2ff, 0xff8052, 0xffd23f, 0x121316, 0x6fd08c, 0xc4a1ff, 0xffffff, 0xff9db0]),
+        ("White", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0x111111, 0xffffff, 0xffffff, 0xffffff, 0xffffff]),
     ],
     [
-        ("Station", [0xffd23f, 0xf6f3ea, 0xf6f3ea, 0xf6f3ea, 0x0b0b0c, 0xffd23f, 0xf6f3ea, 0xffd23f]),
-        ("Airport", [0xffc91f, 0xffc91f, 0xffc91f, 0xffc91f, 0x0d0d0d, 0xffc91f, 0xffc91f, 0xffc91f]),
-        ("Platform", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0x0a2a6b, 0xffffff, 0xffffff, 0xffffff]),
-        ("Ivory", [0x16140f, 0x16140f, 0x16140f, 0x16140f, 0xd8ceb4, 0x16140f, 0x16140f, 0x16140f]),
-        ("Orange", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe2511c, 0xffffff, 0xffffff, 0xffffff]),
+        ("Station", [0xffd23f, 0xf6f3ea, 0xf6f3ea, 0xf6f3ea, 0x0b0b0c, 0xffd23f, 0xf6f3ea, 0xffd23f, 0xffd23f]),
+        ("Airport", [0xffc91f, 0xffc91f, 0xffc91f, 0xffc91f, 0x0d0d0d, 0xffc91f, 0xffc91f, 0xffc91f, 0xffc91f]),
+        ("Platform", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0x0a2a6b, 0xffffff, 0xffffff, 0xffffff, 0xffffff]),
+        ("Ivory", [0x16140f, 0x16140f, 0x16140f, 0x16140f, 0xd8ceb4, 0x16140f, 0x16140f, 0x16140f, 0x16140f]),
+        ("Orange", [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xe2511c, 0xffffff, 0xffffff, 0xffffff, 0xffffff]),
     ],
 ];
 
@@ -51,21 +52,23 @@ pub const SWATCHES: [u32; 40] = [
     0x111111, 0x101a2b, 0x0e2426, 0x0f2118, 0x211a08, 0x24120b, 0x2a1420, 0x1c1330,
 ];
 
-/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt, orologio, ping, frequenze di GPU, CPU e RAM.
-const METRIC_KEYS: [&str; METRICS] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt", "orologio", "ping", "gpu_mhz", "cpu_ghz", "ram_mhz"];
-pub const METRICS: usize = 13;
+/// Valori mostrabili, in ordine: FPS, temperatura e uso GPU, memoria video, temperatura e uso CPU, RAM, watt, orologio, ping, frequenze di GPU, CPU e RAM, musica.
+const METRIC_KEYS: [&str; METRICS] = ["fps", "gpu_temp", "gpu_uso", "vram", "cpu_temp", "cpu_uso", "ram", "watt", "orologio", "ping", "gpu_mhz", "cpu_ghz", "ram_mhz", "musica"];
+pub const METRICS: usize = 14;
 /// Posizione dell'orologio in `Config::show`.
 pub const TIME: usize = 8;
 /// Posizione del ping: compare solo quando c'è un server a cui misurarlo.
 pub const PING: usize = 9;
-/// Da qui in poi le frequenze: GPU, CPU, RAM.
+/// Da qui le frequenze: GPU, CPU, RAM.
 pub const CLOCKS: usize = 10;
+/// Posizione della musica: compare solo con Spotify aperto, nella HUD e nel pannello.
+pub const MUSIC: usize = 13;
 /// Avvisi, in ordine: temperatura GPU e CPU, memoria video, RAM, scatti, pacchetti persi. Per ciascuno tre soglie tra cui scegliere.
 /// L'uso della GPU non c'è apposta: al 98% sta solo lavorando bene.
 pub const ALERTS: [([u32; 3], &str); 6] = [([80, 85, 90], "°"), ([80, 85, 88], "°"), ([90, 95, 98], "%"), ([90, 95, 98], "%"), ([33, 50, 66], "%"), ([1, 2, 5], "%")];
 const ALERT_KEYS: [&str; 6] = ["gpu_temp", "cpu_temp", "vram", "ram", "scatti", "pacchetti"];
 const SOUND_KEYS: [&str; 3] = ["minuto", "secondo", "timer"];
-const COLOR_KEYS: [&str; 8] = ["fps", "gpu", "cpu", "ram", "sfondo", "watt", "ping", "orologio"];
+const COLOR_KEYS: [&str; 9] = ["fps", "gpu", "cpu", "ram", "sfondo", "watt", "ping", "orologio", "musica"];
 
 /// Punti predefiniti: angoli e metà dei lati.
 pub const POINTS: [[f32; 2]; 8] = [[0.0, 0.0], [50.0, 0.0], [100.0, 0.0], [0.0, 50.0], [100.0, 50.0], [0.0, 100.0], [50.0, 100.0], [100.0, 100.0]];
@@ -77,8 +80,10 @@ pub const TIMES: [u32; 10] = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60];
 /// Salvaschermo: quando parte e quando poi si spegne lo schermo, con le scritte usate nel file.
 pub const STARTS: [&str; 4] = ["mai", "prima", "5", "15"];
 pub const STOPS: [&str; 3] = ["30", "60", "mai"];
-/// Valori in basso nel salvaschermo, in ordine: GPU, CPU, RAM, watt, memoria video.
-pub const VALUES: usize = 5;
+/// Cosa c'è nel salvaschermo oltre all'orologio, in ordine: GPU, CPU, RAM, watt, memoria video, musica.
+pub const VALUES: usize = 6;
+/// Posizione della musica in `Saver::values`.
+pub const TUNE: usize = 5;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Saver {
     pub start: u8, pub stop: u8,
@@ -92,7 +97,7 @@ pub struct Saver {
     /// Fascia dell'orologio nello stile Colonne; `None` = il colore del ping, l'unico che lì non serve già a un dato.
     pub color: Option<u32>,
 }
-impl Default for Saver { fn default() -> Saver { Saver { start: 1, stop: 1, style: None, values: [true, true, true, true, false], clock: [true, true, false], light: 0, color: None } } }
+impl Default for Saver { fn default() -> Saver { Saver { start: 1, stop: 1, style: None, values: [true, true, true, true, false, true], clock: [true, true, false], light: 0, color: None } } }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
@@ -122,8 +127,8 @@ pub struct Config {
     pub avg: u32,
     pub minmax: bool,
     pub only_game: bool,
-    /// Tasti funzione (con Ctrl+Maiusc): tema, espandi, mostra, pannello.
-    pub keys: [Key; 4],
+    /// Scorciatoie: tema, espandi, mostra, pannello; poi la musica: pausa, precedente, successivo.
+    pub keys: [Key; 7],
     /// Cartolina quando si chiude il gioco.
     pub card: bool,
     /// Suono delle palette: al minuto con la HUD, al secondo con il pannello, alla fine di timer e sveglia.
@@ -155,7 +160,7 @@ impl Default for Config {
             game_colors: true,
             solid: false,
             rhythm: true,
-            show: [true, true, false, false, true, false, true, false, true, true, false, false, false],
+            show: [true, true, false, false, true, false, true, false, true, true, false, false, false, true],
             pos: [100.0, 0.0],
             screen: None,
             row: false,
@@ -197,7 +202,10 @@ pub const SHIFT: u32 = 4;
 pub const ESC: u32 = 0x1B;
 /// Ctrl+Alt con lettere che sulla tastiera italiana non scrivono nulla: T tema, G grande, H nascondi, P pannello.
 /// Su Linux Ctrl+Alt+T apre quasi ovunque il terminale: per il tema si usa la Y, lì accanto.
-pub const KEYS: [Key; 4] = [(CTRL | ALT, if cfg!(windows) { 0x54 } else { 0x59 }), (CTRL | ALT, 0x47), (CTRL | ALT, 0x48), (CTRL | ALT, 0x50)];
+/// Poi M, virgola e punto, vicini sulla tastiera: pausa, brano precedente, brano successivo. Si occupano solo mentre c'è musica.
+pub const KEYS: [Key; 7] = [(CTRL | ALT, if cfg!(windows) { 0x54 } else { 0x59 }), (CTRL | ALT, 0x47), (CTRL | ALT, 0x48), (CTRL | ALT, 0x50), (CTRL | ALT, 0x4D), (CTRL | ALT, 0xBC), (CTRL | ALT, 0xBE)];
+/// Quante scorciatoie non riguardano la musica.
+pub const PLAIN: usize = 4;
 /// Servono Alt oppure Ctrl+Maiusc, così non si rubano tasti comuni come Ctrl+C; esclusi quelli riservati a Windows.
 pub fn valid_key((m, k): Key) -> bool {
     m < 8 && (m & ALT != 0 || m == CTRL | SHIFT) && (0x20..0xFF).contains(&k) && !matches!(k, 0x5B | 0x5C | 0xA0..=0xA5) && !(m & ALT != 0 && matches!(k, 0x20 | 0x2E | 0x73))
@@ -303,7 +311,7 @@ impl Config {
                 "controllo" => c.checked = v.parse().unwrap_or(0),
                 "salta" => c.skip = v.chars().filter(|x| x.is_ascii_alphanumeric() || *x == '.' || *x == '-').take(24).collect(),
                 // Formato: modificatori:tasto (codici di Windows).
-                "scorciatoie" => for (i, p) in v.split(',').take(4).enumerate() {
+                "scorciatoie" => for (i, p) in v.split(',').take(KEYS.len()).enumerate() {
                     if let Some((m, k)) = p.split_once(':') { if let (Ok(m), Ok(k)) = (m.trim().parse(), k.trim().parse()) { if valid_key((m, k)) { c.keys[i] = (m, k) } } }
                 },
                 // Prime versioni: tasti funzione con Ctrl+Maiusc. Se erano quelli di partenza si passa ai nuovi.
@@ -325,12 +333,16 @@ impl Config {
                 }
             }
         }
-        // File salvato prima che watt, ping e orologio avessero un colore: si prende quello della combinazione in uso, o il più vicino.
+        // Chi aveva già dato a un altro comando un tasto della musica se lo tiene: alla musica si aggiunge Maiusc.
+        for i in PLAIN..KEYS.len() { if c.keys[..i].contains(&c.keys[i]) { c.keys[i].0 |= SHIFT } }
+        // File salvato prima che watt, ping, orologio e musica avessero un colore: si prende quello della combinazione in uso, o il più vicino.
         for (t, pre) in THEME_KEYS.iter().enumerate() {
-            if s.contains(&format!("{pre}_ping")) { continue }
-            let (p, n) = (&mut c.colors[t], if s.contains(&format!("{pre}_watt")) { NET } else { WATT });
+            let has = |k| s.contains(&format!("{pre}_{k}"));
+            if has("musica") { continue }
+            let (p, n) = (&mut c.colors[t], if has("ping") { SONG } else if has("watt") { NET } else { WATT });
             if let Some(x) = PRESETS[t].iter().find(|x| x.1[..n] == p[..n]) { *p = x.1; continue }
-            (p[NET], p[CLOCK]) = [(p[NET], p[WATT]), (p[WATT], crate::ui::ink(p[BG])), (p[RAM], p[WATT])][t];
+            if n < SONG { (p[NET], p[CLOCK]) = [(p[NET], p[WATT]), (p[WATT], crate::ui::ink(p[BG])), (p[RAM], p[WATT])][t] }
+            p[SONG] = [PRESETS[0][0].1[SONG], p[WATT], p[CLOCK]][t];
         }
         c
     }
@@ -403,7 +415,7 @@ mod tests {
     }
     #[test]
     fn scorciatoie() {
-        assert_eq!(KEYS.map(key_name), [if cfg!(windows) { "Ctrl+Alt+T" } else { "Ctrl+Alt+Y" }, "Ctrl+Alt+G", "Ctrl+Alt+H", "Ctrl+Alt+P"]);
+        assert_eq!(KEYS.map(key_name), [if cfg!(windows) { "Ctrl+Alt+T" } else { "Ctrl+Alt+Y" }, "Ctrl+Alt+G", "Ctrl+Alt+H", "Ctrl+Alt+P", "Ctrl+Alt+M", "Ctrl+Alt+,", "Ctrl+Alt+."]);
         assert!(KEYS.iter().all(|k| valid_key(*k)));
         // Ctrl+C, Maiusc+A, Alt+F4, solo Alt, Ctrl+Alt+Canc.
         assert_eq!((complete_key((0, 0x4A)), complete_key((CTRL, 0x4A)), complete_key((ALT, 0x4A))), (Some((CTRL | ALT, 0x4A)), Some((CTRL | ALT, 0x4A)), Some((ALT, 0x4A))));
@@ -436,9 +448,12 @@ mod tests {
         let c = Config::parse("lingua=en\ntema=capsula\nposizione=100.00,50.00\nriga=0\ndimensione=70\ntrasparenza=0\nmedia=10\nmin_max=0\nsolo_in_gioco=1\nscorciatoie=3:84,3:71,3:72,3:80\nmostra_fps=1\nmostra_gpu_temp=0\nmostra_orologio=1\nblocchi_fps=#010203\ncapsula_watt=#7fe0d0\n");
         let d = Config::default();
         assert_eq!((c.lang, c.theme, c.pos, c.scale, c.minmax, c.only_game, c.keys[0]), (0, Theme::Capsula, [100.0, 50.0], 70, false, true, (3, 84)));
-        assert_eq!((c.show[1], c.show[TIME], c.show[PING], &c.show[CLOCKS..], c.colors[0][FPS], c.colors[2]), (false, true, true, &[false; 3][..], 0x010203, d.colors[2]));
+        assert_eq!((c.show[1], c.show[TIME], c.show[PING], &c.show[CLOCKS..MUSIC], c.colors[0][FPS], c.colors[2]), (false, true, true, &[false; 3][..], 0x010203, d.colors[2]));
         assert_eq!((c.alerts, c.alert, c.sounds(), c.volume, c.card, c.rhythm, c.game_colors), (false, d.alert, [true; 3], 100, true, true, true));
         assert_eq!(c.alert.map(|a| a.0), [true, true, true, false, true, true]);
+        // Dalla 0.5: la musica è accesa, con i suoi tasti e il colore della combinazione in uso; un colore cambiato a mano non lo tocca.
+        assert_eq!((c.show[MUSIC], &c.keys[PLAIN..], c.colors.map(|p| p[SONG])), (true, &KEYS[PLAIN..], [0xff9db0, 0x7fe0d0, 0xffd23f]));
+        assert_eq!(Config::parse("scorciatoie=3:84,3:77,3:72,3:80\n").keys[1..5], [(3, 77), (3, 72), (3, 80), (7, 77)]);
         // Dalla 0.2.0: salvaschermo nello stile del tema, aggiornamenti accesi ma da controllare.
         assert_eq!((c.saver, c.style(), c.updates, c.checked, c.skip.as_str()), (Saver::default(), 2, true, 0, ""));
     }
@@ -456,9 +471,9 @@ mod tests {
     #[test]
     fn andata_e_ritorno() {
         let mut c = Config::default();
-        c.lang = 11; c.theme = Theme::Capsula; c.colors[1][2] = 0x0a0b0c; c.colors[0][WATT] = 0x123456; c.show[7] = true; c.pos = [37.25, 101.5]; c.screen = Some([-960, 540]); c.row = true; c.scale = 130; c.clear = 45; c.avg = 7; c.minmax = false; c.only_game = true; c.keys = [(3, 74), (6, 0x70), (1, 0xDC), (7, 48)];
+        c.lang = 11; c.theme = Theme::Capsula; c.colors[1][2] = 0x0a0b0c; c.colors[0][WATT] = 0x123456; c.show[7] = true; c.pos = [37.25, 101.5]; c.screen = Some([-960, 540]); c.row = true; c.scale = 130; c.clear = 45; c.avg = 7; c.minmax = false; c.only_game = true; c.keys = [(3, 74), (6, 0x70), (1, 0xDC), (7, 48), (3, 0x4B), (1, 0xBC), (6, 0xBE)]; c.colors[0][SONG] = 0x0d0e0f; c.show[MUSIC] = false;
         c.colors[2][3] = 0x445566; c.game_colors = false; c.solid = true; c.rhythm = false; c.card = false; c.sound = [false, true, false]; c.ticking = false; c.volume = 35; c.alerts = true; c.alert[4] = (false, 2); c.timer = 61; c.alarm = 0; c.alarm_on = true; c.show[PING] = false; c.show[CLOCKS + 1] = true;
-        c.saver = Saver { start: 3, stop: 2, style: Some(5), values: [false, true, false, true, true], clock: [false, true, true], light: 2, color: Some(0x0a0b0c) };
+        c.saver = Saver { start: 3, stop: 2, style: Some(5), values: [false, true, false, true, true, false], clock: [false, true, true], light: 2, color: Some(0x0a0b0c) };
         (c.updates, c.checked, c.skip) = (false, 20_818, "0.3.1".into());
         assert_eq!(Config::parse(&c.render()), c);
         c.theme = Theme::Solari;

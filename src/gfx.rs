@@ -1,5 +1,6 @@
 //! Disegno 2D in unità logiche, in memoria: niente dispositivo 3D, la GPU resta tutta al gioco.
 //! Qui ci sono le palette che cadono, gli aloni e le miniature; rettangoli, curve e caratteri li disegna la tela del sistema (`sys::canvas`).
+use crate::music::Pic;
 use crate::sys::{canvas::{Canvas, Fonts, Line}, Result, Vector2};
 use std::{cell::{Cell, RefCell}, collections::HashMap, rc::Rc};
 
@@ -181,6 +182,27 @@ impl Gfx {
         if f < 0.004 { return }
         if f > 0.996 { return self.cv.circle(o, r, self.ink(c, 1.0), sw) }
         self.cv.arc(o, r, f * std::f32::consts::TAU, self.ink(c, 1.0), sw);
+    }
+
+    /// Un'immagine quadrata larga `w`, con gli angoli tondi di raggio `r`: si rimpicciolisce qui, facendo la media dei punti, e la tela la copia e basta.
+    pub fn pic(&self, p: &Pic, x: f32, y: f32, w: f32, r: f32) {
+        let (m, k) = (self.now.get(), self.dim.get());
+        let side = (w * m.sx).round().max(1.0) as usize;
+        if self.mute.get() || p.side == 0 { return }
+        let (half, r) = (side as f32 / 2.0, (r * m.sx).min(side as f32 / 2.0).max(0.5));
+        let at = |i: usize| { let a = i * p.side / side; (a, ((i + 1) * p.side / side).max(a + 1)) };
+        let mut out = Vec::with_capacity(side * side * 4);
+        for j in 0..side { for i in 0..side {
+            let ((x0, x1), (y0, y1)) = (at(i), at(j));
+            let mut s = [0u32; 4];
+            for v in y0..y1 { for q in p.px[(v * p.side + x0) * 4..(v * p.side + x1) * 4].chunks_exact(4) { for (s, q) in s.iter_mut().zip(q) { *s += *q as u32 } } }
+            // Quanto il punto sta dentro gli angoli tondi.
+            let (u, v) = (((i as f32 + 0.5 - half).abs() - half + r).max(0.0), ((j as f32 + 0.5 - half).abs() - half + r).max(0.0));
+            let cover = (r - u.hypot(v) + 0.5).clamp(0.0, 1.0) / ((x1 - x0) * (y1 - y0)) as f32;
+            out.extend([k, k, k, 1.0].iter().zip(s).map(|(k, s)| (s as f32 * cover * k + 0.5) as u8));
+        } }
+        self.cv.pic(&out, side as i32, (x * m.sx + m.dx).round() as i32, (y * m.sy + m.dy).round() as i32);
+        self.cv.map(m);
     }
 
     fn line(&self, s: &str, f: Font, size: f32) -> Result<(Line, f32)> {

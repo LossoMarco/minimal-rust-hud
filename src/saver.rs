@@ -2,6 +2,7 @@
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
 use crate::lang::{tr, K};
+use crate::music::Song;
 use crate::sensors::Data;
 use crate::session::History;
 use crate::ui::*;
@@ -73,7 +74,7 @@ impl Scene<'_> {
     /// Durata dell'animazione che parte adesso: sempre meno di un secondo, o quello dopo la troncherebbe.
     pub fn span(&self, style: usize) -> f32 {
         match style {
-            0 if self.new_minute() => WIPE + 60.0 * (VALUES - 1) as f32,
+            0 if self.new_minute() => WIPE + 60.0 * (TUNE - 1) as f32,
             3 => SLIDE,
             5 if self.new_minute() => FALL + WAVE,
             _ => FALL,
@@ -86,6 +87,8 @@ impl Scene<'_> {
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
     }
     fn secs(&self) -> bool { self.cfg.saver.clock[1] }
+    /// Il brano, adesso e un secondo prima: se è in pausa da un pezzo non c'è.
+    fn song(&self) -> [Option<&Song>; 2] { [self.d, self.old].map(|d| d.song.as_ref().filter(|m| self.cfg.saver.values[TUNE] && !m.quiet)) }
     fn clock(&self, g: &Gfx, l: &Leaf, secs: bool, x: f32, y: f32, h: f32) { clock(g, l, self.flip(0.0), &[hms(&self.d.time, secs), hms(&self.old.time, secs)], x, y, h) }
 }
 /// Testo che si stringe quanto serve per stare in `w`.
@@ -117,8 +120,9 @@ const WIPE: f32 = 700.0;
 fn bands(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     let (n, ch) = (v.len(), if v.is_empty() { 0.0 } else { 296.0 });
     let (top, c) = (h - ch, s.cfg.saver.color.unwrap_or(p[NET]));
-    g.rect(0.0, 0.0, w, top, c);
-    centered(g, s, &tinted(Theme::Blocchi, c, ink(c)), ink(c), [w, 0.0, top], 262.0, 26.0, drift(&s.d.time, 10, 8));
+    let (sky, fh) = (top - tape(g, s, p, w, top), if s.song()[0].is_some() { 216.0 } else { 262.0 });
+    g.rect(0.0, 0.0, w, sky, c);
+    centered(g, s, &tinted(Theme::Blocchi, c, ink(c)), ink(c), [w, 0.0, sky], fh, 26.0, drift(&s.d.time, 10, 8));
     let col = |b: &Val, x: f32, cw: f32| {
         let t = ink(b.c);
         g.rect(x, top, cw, ch, b.c);
@@ -140,12 +144,19 @@ fn bands(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         });
     }
 }
+/// La striscia della musica, appena sopra `y`: come le altre tessere, piena fin dove è arrivato il brano. Restituisce l'altezza.
+fn tape(g: &Gfx, s: &Scene, p: &Palette, w: f32, y: f32) -> f32 {
+    let Some(m) = s.song()[0] else { return 0.0 };
+    if !g.redoing() { strip(g, m, p[SONG], [0.0, y - 84.0, w, 84.0], 0, None) }
+    84.0
+}
 /// Fascia: palette piene sul fondo scuro e una striscia in basso, dove il colore pieno arriva fin dove arriva l'uso.
 fn ribbon(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     let (bg, n, th) = (p[BG], v.len(), if v.is_empty() { 0.0 } else { 196.0 });
     let top = h - th;
     g.rect(0.0, 0.0, w, h, bg);
-    centered(g, s, &solari(p, true, CLOCK, 0, bg), ink(bg), [w, 0.0, top], 236.0, 30.0, drift(&s.d.time, 20, 15));
+    let sky = top - tape(g, s, p, w, top);
+    centered(g, s, &solari(p, true, CLOCK, 0, bg), ink(bg), [w, 0.0, sky], 236.0, 30.0, drift(&s.d.time, 20, 15));
     if g.redoing() { return }
     let tw = w / n.max(1) as f32;
     // I numeri grandi hanno tutti la stessa misura, quella del più lungo.
@@ -163,17 +174,33 @@ fn ribbon(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
 }
 
 // ---------- Capsula ----------
+/// Larghezza della capsula della musica, alta `h`.
+fn song_w(g: &Gfx, m: &Song, h: f32) -> f32 { h * 2.0 + g.width(&m.title, Font::FBold, h * 0.28).max(g.width(&m.artist, Font::FMed, h * 0.23)).min(h * 5.5) + g.width(&m.time(), Font::FBold, h * 0.26) }
+/// Copertina tonda con attorno l'avanzamento, titolo, artista e minuti su uno sfondo `back`.
+fn song_pill(g: &Gfx, m: &Song, c: u32, [x, y, h]: [f32; 3], back: u32) {
+    let (t, w, r) = (ink(back), song_w(g, m, h), h / 2.0);
+    g.rrect(x, y, w, h, r, back, 1.0);
+    cover(g, m, [x + h * 0.19, y + h * 0.19, h * 0.62], h * 0.31, c);
+    g.ring(x + r, y + r, h * 0.385, h * 0.065, m.frac(), c, t);
+    let tw = g.text(&m.time(), x + w - h * 0.42, y + h * 0.595, Font::FBold, h * 0.26, t, 1.0, Al::R);
+    let room = w - h * 1.84 - tw;
+    brief(g, &m.title, x + h * 1.06, y + h * 0.46, room, Font::FBold, h * 0.28, t);
+    brief(g, &m.artist, x + h * 1.06, y + h * 0.76, room, Font::FMed, h * 0.23, mix(back, t, 0.85));
+}
 /// Anello: fuori i secondi, dentro i minuti, al centro l'ora; in basso una capsula con i dati.
 fn dial(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
-    let (bg, tm, low) = (p[BG], &s.d.time, if v.is_empty() { 0.0 } else { 172.0 });
+    let (bg, tm, song, data) = (p[BG], &s.d.time, s.song()[0], if v.is_empty() { 0.0 } else { 172.0 });
+    // Con la musica c'è una capsula in più e l'anello si stringe.
+    let low = if song.is_none() { data } else if v.is_empty() { 136.0 } else { data + 100.0 };
+    let k = ((h - low) / 540.0).min(1.0);
     let (t, one) = (ink(bg), digits_ink(p, bg));
     let (dx, dy) = drift(tm, 9, 6);
     let (cx, cy) = (w / 2.0 + dx, (h - low) / 2.0 + dy);
     g.rect(0.0, 0.0, w, h, bg);
-    const R: (f32, f32) = (236.0, 208.0);
-    let minutes = || g.ring(cx, cy, R.1, 10.0, tm.wMinute as f32 / 60.0, one, t);
+    let r = (236.0 * k, 208.0 * k);
+    let minutes = || g.ring(cx, cy, r.1, 10.0 * k, tm.wMinute as f32 / 60.0, one, t);
     let hue = legible(p[WATT], [bg; 2]);
-    let seconds = |f: f32| g.ring(cx, cy, R.0, 16.0, f / 60.0, hue, t);
+    let seconds = |f: f32| g.ring(cx, cy, r.0, 16.0 * k, f / 60.0, hue, t);
     let (now, was) = (tm.wSecond as f32, s.old.time.wSecond as f32);
     minutes();
     if s.secs() {
@@ -181,21 +208,24 @@ fn dial(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         seconds(if moves { was } else { now });
         if moves {
             // Si rifà solo il pezzetto in cui avanza la punta dell'anello.
-            let at = |f: f32| { let a = f / 60.0 * std::f32::consts::TAU; (cx + R.0 * a.sin(), cy - R.0 * a.cos()) };
+            let at = |f: f32| { let a = f / 60.0 * std::f32::consts::TAU; (cx + r.0 * a.sin(), cy - r.0 * a.cos()) };
             let (a, b, m) = (at(was), at(now), at((was + now) / 2.0));
             let (x0, y0, x1, y1) = (a.0.min(b.0).min(m.0) - 12.0, a.1.min(b.1).min(m.1) - 12.0, a.0.max(b.0).max(m.0) + 12.0, a.1.max(b.1).max(m.1) + 12.0);
             // A pixel interi, perché il bordo del ritaglio non lasci tracce.
             let r = [x0.floor(), y0.floor(), x1.ceil() - x0.floor(), y1.ceil() - y0.floor()];
             g.live(r, (bg, 1.0), || g.clip(r, || { g.rect(r[0], r[1], r[2], r[3], bg); minutes(); seconds(was + (now - was) * ease(1.0 - s.flip(0.0))) }));
         }
-        g.text(&format!("{:02}", tm.wSecond), cx, cy + 128.0, Font::FBold, 48.0, hue, 1.0, Al::C);
+        g.text(&format!("{:02}", tm.wSecond), cx, cy + 128.0 * k, Font::FBold, 48.0 * k, hue, 1.0, Al::C);
     }
     let day = s.date();
-    if !day.is_empty() { fit(g, &day, cx, cy - 112.0, 330.0, Font::FBold, 24.0, t, Al::C); }
+    if !day.is_empty() { fit(g, &day, cx, cy - 112.0 * k, 330.0 * k, Font::FBold, 24.0 * k.max(0.9), t, Al::C); }
     // La data sta bene nell'anello solo se è corta quanto la corda: per questo si stringe.
-    s.clock(g, &tinted(Theme::Capsula, bg, one), false, cx - flaps_w(false, 122.0) / 2.0, cy - 66.0, 122.0);
-    if g.redoing() || v.is_empty() { return }
+    let fh = (122.0 * k).round();
+    s.clock(g, &tinted(Theme::Capsula, bg, one), false, cx - flaps_w(false, fh) / 2.0, cy - 66.0 * k, fh);
+    if g.redoing() { return }
     let (back, n) = (mix(bg, t, 0.09), v.len() as f32);
+    if let Some(m) = song { song_pill(g, m, p[SONG], [((w - song_w(g, m, 84.0)) / 2.0).round(), h - low, 84.0], back) }
+    if v.is_empty() { return }
     let slot = |b: &Val, tw: f32| if b.comp == WATT { 132.0 } else { 114.0 + tw };
     let sum = |tw: f32| v.iter().map(|b| slot(b, tw)).sum::<f32>();
     let room = w - 120.0 - 68.0;
@@ -236,7 +266,7 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     s.clock(g, &l, false, x, y, 232.0);
     if s.secs() {
         let two = |t: &Time| format!("{:02}", t.wSecond);
-        let small = tinted(Theme::Capsula, bg, digits_ink(&[p[WATT]; 8], bg));
+        let small = tinted(Theme::Capsula, bg, digits_ink(&[p[WATT]; 9], bg));
         row(g, &small, s.flip(0.0), &two(&s.d.time), &two(&s.old.time), x + flaps_w(false, 232.0) + 46.0, y + 136.0, 96.0);
     }
     // Ogni onda parte da un'altezza sua, `from`, e oscilla di `by`: così si vedono tutte e tre anche a PC fermo.
@@ -270,6 +300,7 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
             b.head(g, px + 30.0, py + 41.0, pw - 60.0 - used - 12.0, 21.0, [t, mix(bg, t, 0.88)]);
             fit(g, &det, px + 30.0, py + 66.0, pw - 60.0 - used - 12.0, Font::FMed, 18.0, mix(bg, t, 0.88), Al::L);
         }
+        if let Some(m) = s.song()[0] { song_pill(g, m, p[SONG], [80.0, if v.is_empty() { h - 124.0 } else { h - 232.0 }, 76.0], bg) }
     };
     if s.ms < f32::MAX { g.live([0.0, h - tall, w, tall], (bg, 1.0), sea) } else if !g.redoing() { sea() }
 }
@@ -277,12 +308,14 @@ fn tide(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
 // ---------- Solari ----------
 /// Tabellone: ora, minuti e secondi in grande e una riga di palette per dato.
 fn board(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
-    let (bg, solid, day, n) = (p[BG], s.cfg.solid, s.date(), v.len());
+    let (bg, solid, day, [song, before]) = (p[BG], s.cfg.solid, s.date(), s.song());
+    // Il brano è una riga come le altre.
+    let n = v.len() + song.is_some() as usize;
     let t = ink(bg);
     g.rect(0.0, 0.0, w, h, bg);
     let head = if day.is_empty() { 0.0 } else { 42.0 };
-    // Cinque righe ci stanno solo più basse.
-    let (rh, step) = if n > 4 { (48.0, 64.0) } else { (58.0, 82.0) };
+    // Cinque o sei righe ci stanno solo più basse.
+    let (rh, step) = match n { 0..=4 => (58.0, 82.0), 5 => (48.0, 64.0), _ => (42.0, 54.0) };
     let rows = if n > 0 { 36.0 + step * n as f32 - (step - rh) } else { 0.0 };
     let (dx, dy) = drift(&s.d.time, 10, 9);
     let (x0, y0, tw) = (((w - 1180.0) / 2.0).round() + dx, ((h - head - 262.0 - rows) / 2.0 - 8.0).round() + dy, 1180.0);
@@ -298,6 +331,11 @@ fn board(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
         let parts = |r: &Val| [left(&r.name.to_uppercase(), 4), right(&r.load, 5), left(&pack(&r.all().iter().map(|s| { let s = s.to_uppercase(); [" W", " GB", " MHZ", " GHZ"].iter().fold(s, |s, u| s.replace(u, u.trim_start())) }).collect::<Vec<_>>(), cells), cells)];
         for ((new, old), x) in parts(r).iter().zip(parts(&was[i]).iter()).zip([x0, x0 + a + gap, x0 + a + b + gap * 2.0]) { row(g, &l, s.flip(0.0), new, old, x, y, rh); }
     }
+    let Some(m) = song else { return };
+    let (l, y) = (solari(p, solid, SONG, 0, bg), y0 + head + 262.0 + 36.0 + step * v.len() as f32);
+    row(g, &l, s.flip(0.0), &left("♪", 4), &left(if before.is_some() { "♪" } else { "" }, 4), x0, y, rh);
+    row(g, &l, s.flip(0.0), &right(&m.short(), 5), &right(&before.map(|m| m.short()).unwrap_or_default(), 5), x0 + a + gap, y, rh);
+    title(g, (p, solid, 0, bg), s.flip(0.0), (m, &s.d.time), (before, &s.old.time), cells, true, [x0 + a + b + gap * 2.0, y, rh]);
 }
 /// Gli stessi valori un secondo prima: le palette cadono da quelli.
 fn values_old<'a>(s: &'a Scene, p: &Palette) -> Vec<Val<'a>> { values(&Scene { cfg: s.cfg, d: s.old, old: s.old, hist: s.hist, ms: s.ms }, p).into_iter().map(|v| Val { q: &s.hist.gpu, ..v }).collect() }
@@ -319,7 +357,8 @@ fn wall(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     g.rect(0.0, 0.0, w, h, bg);
     let tone = |on: bool| if on { leaf_tones(l.digits()) } else { l.tones() };
     let (now, was, secs) = (&s.d.time, &s.old.time, s.secs());
-    let low = if v.is_empty() { if s.cfg.saver.clock[0] { 60.0 } else { 0.0 } } else { 246.0 } + if secs { 34.0 } else { 0.0 };
+    let [song, before] = s.song();
+    let low = if v.is_empty() { if s.cfg.saver.clock[0] { 60.0 } else { 0.0 } } else { 246.0 } + if secs { 34.0 } else { 0.0 } + if song.is_some() { 60.0 } else { 0.0 };
     let (cols, rows) = (((w + 2.0) / 40.0).floor() as usize, ((h - low) / 40.0).round().max(9.0) as usize);
     let (px, py) = ((w + 2.0) / cols as f32, (h - low) / rows as f32);
     let all = s.new_minute();
@@ -343,6 +382,13 @@ fn wall(g: &Gfx, s: &Scene, p: &Palette, v: &[Val], w: f32, h: f32) {
     }
     let day = s.date();
     if !day.is_empty() { g.text(&day, 42.0, y + 33.0, Font::Bold, 24.0, t, 1.0, Al::L); }
+    if let Some(m) = song {
+        // Il titolo sulle palette, accanto chi suona e a che punto è.
+        let y = if day.is_empty() { y + 6.0 } else { y + 48.0 };
+        let x = 66.0 + title(g, (p, s.cfg.solid, 0, bg), s.flip(0.0), (m, &s.d.time), (before, &s.old.time), 24, false, [42.0, y, 44.0]);
+        let tw = g.text(&m.time(), w - 42.0, y + 30.5, Font::Bold, 24.0, t, 1.0, Al::R);
+        brief(g, &m.artist, x, y + 30.5, w - 42.0 - tw - 24.0 - x, Font::Bold, 24.0, t);
+    }
     if v.is_empty() { return }
     let n = v.len() as f32;
     let fh = (40..=92).rev().map(|x| x as f32).find(|x| row_w(4, *x) * n + 24.0 * (n - 1.0) <= w - 84.0).unwrap_or(40.0);
@@ -367,9 +413,9 @@ mod tests {
         let res = crate::gfx::Res::new().unwrap();
         let (mut a, mut b) = (Gfx::new(&res).unwrap(), Gfx::new(&res).unwrap());
         let hist = crate::demo::history(1);
-        for style in 0..STYLES { for (w, h) in [SIZE, (1720.0, 720.0), (1280.0, 1800.0)] { for (n, from) in [(0, at(21, 47, 35)), (4, at(20, 59, 59)), (5, at(21, 47, 35))] {
+        for style in 0..STYLES { for (w, h) in [SIZE, (1720.0, 720.0), (1280.0, 1800.0)] { for (n, tune, from) in [(0, false, at(21, 47, 35)), (4, false, at(20, 59, 59)), (5, false, at(21, 47, 35)), (0, true, at(21, 47, 35)), (4, true, at(20, 59, 59)), (5, true, at(21, 47, 35))] {
             let mut cfg = Config::default();
-            cfg.saver.values = std::array::from_fn(|i| i < n);
+            cfg.saver.values = std::array::from_fn(|i| if i == TUNE { tune } else { i < n });
             let (d, old) = (Data { time: if from.wMinute == 59 { at(21, 0, 0) } else { at(21, 47, 36) }, ..crate::demo::data(0) }, Data { time: from, ..crate::demo::data(-1) });
             let scene = |ms| Scene { cfg: &cfg, d: &d, old: &old, hist: &hist, ms };
             a.begin(w as i32, h as i32, 1.0).unwrap(); draw(&a, &scene(0.0), style, w, h); a.end().unwrap();

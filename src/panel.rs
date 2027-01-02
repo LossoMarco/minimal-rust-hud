@@ -3,6 +3,7 @@ use crate::card::{card, columns, when, CARD};
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
 use crate::lang::{nth, put, tr, K, LANGS};
+use crate::music::Song;
 use crate::saver;
 use crate::session::Summary;
 use crate::ui::*;
@@ -36,7 +37,7 @@ impl P<'_> {
         let mut c = c;
         if self.v.hover == Some(a) { c = mix(c, if on { bg } else { t }, 0.14) }
         self.g.rrect(x, y, w, h, self.k.radius, c, 1.0);
-        self.fit(s, x + w / 2.0, y + h / 2.0 + 5.5, w - 12.0, self.k.bold, if h < 34.0 { 14.0 } else { 15.0 }, ink(c), 1.0, Al::C);
+        self.fit(s, x + w / 2.0, y + h / 2.0 + 5.5, w - 12.0, self.k.bold, if h < 38.0 { 14.0 } else { 15.0 }, ink(c), 1.0, Al::C);
         self.hits.push(([x, y, w, h], a));
     }
     fn tabs(&mut self, x: f32, y: f32, w: f32) {
@@ -54,25 +55,28 @@ impl P<'_> {
         let v = self.v;
         // Nell'ordine in cui compaiono nella HUD, con gli stessi nomi dei colori.
         let show = |s, i: usize| (s, v.cfg.show[i], Act::Toggle(i));
-        let names = [show("FPS", 0), show(tr(K::GpuT), 1), show(tr(K::GpuU), 2), show("GPU MHz", CLOCKS), show(tr(K::Vram), 3), show(tr(K::CpuT), 4), show(tr(K::CpuU), 5), show("CPU GHz", CLOCKS + 1), show("RAM", 6), show("RAM MHz", CLOCKS + 2), show("Watt", 7), show("Ping", PING), show(tr(K::Clock), TIME),
+        let names = [show("FPS", 0), show(tr(K::GpuT), 1), show(tr(K::GpuU), 2), show("GPU MHz", CLOCKS), show(tr(K::Vram), 3), show(tr(K::CpuT), 4), show(tr(K::CpuU), 5), show("CPU GHz", CLOCKS + 1), show("RAM", 6), show("RAM MHz", CLOCKS + 2), show("Watt", 7), show("Ping", PING), show(tr(K::Music), MUSIC), show(tr(K::Clock), TIME),
             (tr(K::MinMax), v.cfg.minmax, Act::MinMax), (tr(K::Rhythm), v.cfg.rhythm, Act::Rhythm)];
-        // Margini dei pulsanti ridotti finché le righe non bastano.
-        let mut boxes = vec![];
-        for (pad, size) in [(32.0, 15.0), (24.0, 15.0), (18.0, 15.0), (18.0, 14.0), (16.0, 13.0), (14.0, 12.0)] {
-            let (mut bx, mut by) = (x, y + 30.0);
+        // Margini dei pulsanti ridotti finché le righe non bastano; nella colonna stretta, piuttosto che scritte minuscole, una riga in più e tutte un po' più basse.
+        let narrow = rows == 4;
+        let (mut boxes, mut bh) = (vec![], 38.0);
+        for (pad, size, more) in [(32.0, 15.0, 0), (24.0, 15.0, 0), (18.0, 15.0, 0), (18.0, 14.0, 0), (16.0, 14.0, 1), (16.0, 13.0, 1), (14.0, 12.0, 1)] {
+            let rows = rows + if narrow { more } else { 0 };
+            bh = if rows == 5 { 36.0 } else { 38.0 };
+            let (mut bx, mut by, step) = (x, y + 30.0, bh + 6.0);
             boxes.clear();
             for (m, ..) in names {
                 let bw = (self.g.width(m, self.k.bold, size) + pad).round();
-                if bx + bw > x + w { bx = x; by += 44.0 }
+                if bx + bw > x + w { bx = x; by += step }
                 boxes.push((bx, by, bw));
-                bx += bw + 7.0;
+                bx += bw + if rows == 5 { 6.0 } else { 7.0 };
             }
-            if by <= y + 30.0 + 44.0 * (rows - 1) as f32 { break }
+            if by <= y + 30.0 + step * (rows - 1) as f32 { break }
         }
         for ((m, on, a), b) in names.into_iter().zip(&boxes) {
-            self.tile(m, [b.0, b.1, b.2, 38.0], on, a, self.k.bg, self.k.ink);
+            self.tile(m, [b.0, b.1, b.2, bh], on, a, self.k.bg, self.k.ink);
         }
-        boxes[boxes.len() - 1].1 + 38.0 - y
+        boxes[boxes.len() - 1].1 + bh - y
     }
     /// Mini schermo: il segno pieno è la HUD, gli altri sono i punti predefiniti cliccabili.
     fn place(&mut self, x: f32, y: f32, w: f32, h: f32) {
@@ -114,20 +118,20 @@ impl P<'_> {
         let (g, cfg) = (self.g, self.v.cfg);
         let p = *cfg.palette();
         // Un campione per ogni cosa colorata, con il nome che ha nella HUD.
-        let parts = [(FPS, "FPS"), (GPU, "GPU"), (CPU, "CPU"), (RAM, "RAM"), (WATT, "Watt"), (NET, "Ping"), (CLOCK, tr(K::Clock)), (BG, tr(K::Background))];
+        let parts = [(FPS, "FPS"), (GPU, "GPU"), (CPU, "CPU"), (RAM, "RAM"), (WATT, "Watt"), (NET, "Ping"), (SONG, tr(K::Music)), (CLOCK, tr(K::Clock)), (BG, tr(K::Background))];
         let (pick, side) = (self.v.ui.pick, [x + 180.0, y - 7.0, 172.0, 32.0]);
         self.title(pick.and_then(|p| parts.iter().find(|x| x.0 == p)).map_or(tr(K::Colors), |x| x.1), x, y + 16.0, 150.0);
         // I colori del gioco in corso, se si riescono a ricavare.
         if let Some(i) = pick { self.tile(tr(K::Close), side, false, Act::Pick(i), self.k.bg, self.k.ink) } else { self.tile(tr(K::GameColors), side, cfg.game_colors, Act::GameColors, self.k.bg, self.k.ink) }
         let r = self.k.radius.min(14.0);
         for (n, (i, l)) in parts.into_iter().enumerate() {
-            let (bx, by) = (x + 91.0 * (n % 4) as f32, y + 32.0 + 50.0 * (n / 4) as f32);
+            let (bx, by) = (x + 72.0 * (n % 5) as f32, y + 32.0 + 50.0 * (n / 5) as f32);
             let hot = self.v.hover == Some(Act::Pick(i)) || pick == Some(i);
-            g.rrect(bx, by, 79.0, 28.0, r, p[i], 1.0);
-            g.outline(bx + 0.5, by + 0.5, 78.0, 27.0, r, self.k.ink, if hot { 1.0 } else { 0.35 }, if hot { 2.0 } else { 1.0 });
+            g.rrect(bx, by, 64.0, 28.0, r, p[i], 1.0);
+            g.outline(bx + 0.5, by + 0.5, 63.0, 27.0, r, self.k.ink, if hot { 1.0 } else { 0.35 }, if hot { 2.0 } else { 1.0 });
             // Mentre si sceglie, gli altri campioni passano in secondo piano.
-            self.fit(l, bx + 39.5, by + 43.0, 88.0, if pick == Some(i) { self.k.bold } else { self.k.body }, 13.0, self.k.ink, if pick.is_some_and(|p| p != i) { 0.6 } else if pick.is_some() { 1.0 } else { 0.85 }, Al::C);
-            self.hits.push(([bx, by, 79.0, 47.0], Act::Pick(i)));
+            self.fit(l, bx + 32.0, by + 43.0, 70.0, if pick == Some(i) { self.k.bold } else { self.k.body }, 13.0, self.k.ink, if pick.is_some_and(|p| p != i) { 0.6 } else if pick.is_some() { 1.0 } else { 0.85 }, Al::C);
+            self.hits.push(([bx, by, 64.0, 47.0], Act::Pick(i)));
         }
         if let Some(i) = pick { self.swatches(x, y + 140.0, p[i], Act::Paint); return 140.0 + 31.0 * 5.0 }
         // Solari ha anche le combinazioni di Blocchi, con una tinta di palette per riga.
@@ -197,12 +201,16 @@ impl P<'_> {
         self.slider(3, x, y + 178.0, w, true);
     }
 
-    /// Le quattro scorciatoie, due per riga: il pulsante fa la stessa cosa dei tasti, la matita accanto li cambia.
-    fn keys(&mut self, x: f32, y: f32, w: f32) {
+    /// Le scorciatoie, due per riga: il pulsante fa la stessa cosa dei tasti, la matita accanto li cambia. Quelle della musica ci sono se la musica si mostra. Restituisce l'altezza.
+    fn keys(&mut self, x: f32, y: f32, w: f32) -> f32 {
         self.title(tr(K::Keys), x, y + 16.0, w);
-        let (v, cw, y) = (self.v, (w - 8.0) / 2.0, y + 30.0);
-        for (i, name) in [K::Theme, K::Expand, K::Hide, K::Panel].map(tr).into_iter().enumerate() {
-            let (bx, by) = (x + (cw + 8.0) * (i % 2) as f32, y + 40.0 * (i / 2) as f32);
+        let (v, y) = (self.v, y + 30.0);
+        let (n, three) = (if v.cfg.show[MUSIC] { KEYS.len() } else { PLAIN }, w > 600.0);
+        for (i, name) in [K::Theme, K::Expand, K::Hide, K::Panel, K::Pause, K::Previous, K::Next].map(tr).into_iter().enumerate().take(n) {
+            // Dove c'è posto i tre comandi della musica stanno su una riga sola.
+            let (col, line, per) = if three && i >= PLAIN { (i - PLAIN, 2, 3.0) } else { (i % 2, i / 2, 2.0) };
+            let cw = (w - 8.0 * (per - 1.0)) / per;
+            let (bx, by) = (x + (cw + 8.0) * col as f32, y + 40.0 * line as f32);
             let cap = v.capture.filter(|c| c.slot == i);
             let (on, key) = (cap.is_some(), v.cfg.keys[i]);
             let t = if let Some(c) = cap { c.taken.map(|k| format!("{}: {}", key_name(k), tr(K::InUse))).unwrap_or_else(|| format!("{} {}", tr(K::Press), c.left)) }
@@ -222,6 +230,7 @@ impl P<'_> {
                 part("✎", bx + cw - 34.0, 34.0, 17.0, Act::Key(i));
             }
         }
+        30.0 + 40.0 * if n == PLAIN { 2.0 } else if three { 3.0 } else { 4.0 }
     }
 
     // ---------- storico ----------
@@ -292,7 +301,7 @@ impl P<'_> {
         let (k, my) = (&self.k, y + h / 2.0);
         let back = mix(k.bg, k.ink, if hot { 0.2 } else { 0.07 });
         // La tinta del gioco, schiarita quanto basta per staccare dalla riga.
-        let own = if s.look == [0; 8] { self.v.cfg.palette()[GPU] } else { s.look[GPU] };
+        let own = if s.look == [0; 9] { self.v.cfg.palette()[GPU] } else { s.look[GPU] };
         let c = (0..=10).map(|n| mix(own, k.ink, n as f32 / 10.0)).find(|c| contrast(*c, back) >= 3.0).unwrap_or(k.ink);
         self.g.rrect(x, y, w, h, h / 2.0, back, 1.0);
         self.g.ring(x + h / 2.0, my, 16.0, 5.0, s.avg / best, c, mix(back, k.ink, 0.18));
@@ -386,7 +395,7 @@ impl P<'_> {
         y += 158.0;
         let rows = [
             (K::Then, vec![stop(0, put(K::AfterMin, 30)), stop(1, put(K::AfterMin, 60)), stop(2, tr(K::Never).into())]),
-            (K::Values, ["GPU", "CPU", "RAM", "Watt", "VRAM"].iter().enumerate().map(|(i, t)| set(Opt::Value, i, s.values[i], t.to_string())).collect()),
+            (K::Values, ["GPU", "CPU", "RAM", "Watt", "VRAM", tr(K::Music)].iter().enumerate().map(|(i, t)| set(Opt::Value, i, s.values[i], t.to_string())).collect()),
             (K::Clock, [K::Date, K::Seconds, K::Ticks].iter().enumerate().map(|(i, t)| set(Opt::Clock, i, s.clock[i], tr(*t).into())).collect()),
             (K::Light, [tr(K::Full), tr(K::Half), nth(K::Presets, 3)].iter().enumerate().map(|(i, t)| set(Opt::Light, i, s.light as usize == i, t.to_string())).collect()),
         ];
@@ -473,6 +482,51 @@ impl P<'_> {
         if !v.d.ring { self.speaker(sound, c, t) }
     }
 
+    // ---------- musica ----------
+    /// Precedente, pausa e successivo, larghi `w` e alti `h`, da `x` in poi: un velo del colore `t` su ciò che c'è sotto.
+    fn player(&mut self, song: &Song, [x, y, w, h]: [f32; 4], gap: f32, t: u32) {
+        for (n, i) in [1, 0, 2].into_iter().enumerate() {
+            let (a, x) = (Act::Music(i), x + (w + gap) * n as f32);
+            self.g.rrect(x, y, w, h, self.k.radius.min(h / 2.0), t, if self.v.hover == Some(a) { 0.28 } else { 0.15 });
+            sign(self.g, if i > 0 { i + 1 } else { song.playing as usize }, x + w / 2.0, y + h / 2.0, 7.0, t);
+            self.hits.push(([x, y, w, h], a));
+        }
+    }
+    /// Blocchi: una striscia larga quanto il pannello, piena fin dove è arrivato il brano.
+    fn tape(&mut self, s: &Song, y: f32, w: f32, h: f32) {
+        let (c, bx) = (self.v.cfg.palette()[SONG], (w * 0.442).round());
+        strip(self.g, s, c, [0.0, y, w, h], 0, Some(bx - 24.0));
+        self.player(s, [bx, y + 14.0, 46.0, 44.0], 5.0, ink(c));
+    }
+    /// Capsula: una scheda, con l'avanzamento attorno al pulsante di pausa.
+    fn disc(&mut self, s: &Song, [x, y, w, h]: [f32; 4]) {
+        let (g, k, c, mid) = (self.g, (self.k.bg, self.k.ink), *self.v.cfg.palette(), x + w - 260.0);
+        g.rrect(x, y, w, h, 30.0, k.0, 1.0);
+        cover(g, s, [x + 20.0, y + 12.0, 64.0], 32.0, c[SONG]);
+        brief(g, &s.title, x + 104.0, y + 41.0, mid - 104.0 - x - 104.0, self.k.bold, 22.0, k.1);
+        brief(g, &s.artist, x + 104.0, y + 65.0, mid - 104.0 - x - 104.0, self.k.body, 16.0, mix(k.0, k.1, 0.78));
+        self.fit(&s.time(), x + w - 28.0, y + 41.0, 132.0, self.k.bold, 17.0, k.1, 1.0, Al::R);
+        g.text("Spotify", x + w - 28.0, y + 65.0, self.k.body, 16.0, mix(k.0, k.1, 0.78), 1.0, Al::R);
+        for (i, r) in [(1, [mid - 88.0, y + 22.0, 44.0]), (0, [mid - 28.0, y + 16.0, 56.0]), (2, [mid + 44.0, y + 22.0, 44.0])] {
+            let ([bx, by, d], a) = (r, Act::Music(i));
+            g.rrect(bx, by, d, d, d / 2.0, mix(k.0, k.1, if self.v.hover == Some(a) { 0.26 } else { 0.12 }), 1.0);
+            sign(g, if i > 0 { i + 1 } else { s.playing as usize }, bx + d / 2.0, by + d / 2.0, if i > 0 { 7.0 } else { 8.0 }, k.1);
+            self.hits.push(([bx, by, d, d], a));
+        }
+        g.ring(mid, y + 44.0, 30.0, 6.0, s.frac(), c[SONG], k.1);
+    }
+    /// Solari: il titolo è una riga del tabellone, e le lettere prendono colore una alla volta.
+    fn letters(&mut self, s: &Song, x: f32, y: f32, w: f32) {
+        let (g, v, bg) = (self.g, self.v, self.v.cfg.palette()[BG]);
+        let (t, bx) = (ink(bg), x + w - 140.0);
+        let fh = (20..=44).rev().map(|h| h as f32).find(|h| row_w(21, *h) <= w - 168.0).unwrap_or(20.0);
+        let fw = title(g, (v.cfg.palette(), v.cfg.solid, 0, bg), v.d.flip, (s, &v.d.time), (v.old.song.as_ref(), &v.old.time), 21, false, [x, y + ((44.0 - fh) / 2.0).round(), fh]);
+        self.player(s, [bx, y, 44.0, 44.0], 4.0, t);
+        let tw = g.text(&s.time(), x + fw, y + 70.0, self.k.bold, 17.0, t, 1.0, Al::R);
+        brief(g, &s.artist, x, y + 70.0, fw - tw - 20.0, self.k.bold, 17.0, t);
+        g.text("Spotify", x + w, y + 70.0, self.k.bold, 17.0, t, 0.85, Al::R);
+    }
+
     /// Sessione: titolo, media grande, cifre e grafico.
     fn session(&mut self, r: [f32; 4], c: u32, big: (Font, f32), line: (u32, f32), fill: (u32, f32)) {
         let ([x, y, w, h], g, v) = (r, self.g, self.v);
@@ -490,7 +544,9 @@ impl P<'_> {
         }
         self.tile(name, [x + w - lw, y - 12.0, lw, 44.0], false, Act::Lang, c, t);
         let leaf = |i: usize| solari(v.cfg.palette(), v.cfg.solid, i, 0, c);
-        let base = y + if board { 34.0 + big.1 } else { 50.0 + big.1 * 0.7 };
+        // Con la musica, in Blocchi, lo spazio è poco: tutto più vicino.
+        let tight = big.0 == Font::Wide && big.1 < 110.0;
+        let base = y + if board { 34.0 + big.1 } else { (if tight { 46.0 } else { 50.0 }) + big.1 * 0.7 };
         let Some(s) = v.ses.filter(|s| s.fps.len() > 1) else {
             self.fit(tr(K::NoGames), x - 1.0, y + 92.0, w, big.0, 44.0, t, 1.0, Al::L);
             self.fit(tr(K::PlayHint), x, y + 124.0, w, body, 17.0, t, 0.85, Al::L);
@@ -516,7 +572,8 @@ impl P<'_> {
             if board { row(g, &leaf(*i), 0.0, val, val, fx - cw, base - 34.0, 34.0); } else { g.text(val, fx - cw, base, vf, vs, t, 1.0, Al::L); }
             fx -= cw + 32.0;
         }
-        let (cy, ch) = (base + 26.0, y + h - 26.0 - base - 26.0);
+        let (up, down) = if tight { (12.0, 23.0) } else { (26.0, 26.0) };
+        let (cy, ch) = (base + up, y + h - down - base - up);
         if board { if !g.redoing() { columns(g, &s.fps, 72, [x, cy, w, ch], if v.cfg.solid { v.cfg.palette()[FPS] } else { leaf(FPS).digits() }, if v.cfg.solid { Some(mix(c, v.cfg.palette()[FPS], 0.3)) } else { Some(leaf(FPS).back()) }, c, 1.0) } } else {
             let (lo, hi) = fps_range(s.fps.iter().copied());
             g.curve(&points(&s.fps, s.fps.len(), x, cy, w, ch, lo, hi), cy + ch, line, Some(fill));
@@ -554,8 +611,7 @@ impl P<'_> {
                 self.sounds(x, y + 58.0 + 276.0 + 24.0, w);
             }
             2 => {
-                self.keys(x, y, w);
-                y += 128.0;
+                y += self.keys(x, y, w) + 18.0;
                 for (s, on, a) in self.switches() { self.button(&s, x, y, w, on, a); y += 52.0 }
                 y += 14.0;
                 self.slider(2, x, y, w, true);
@@ -593,10 +649,10 @@ impl P<'_> {
                 self.sounds(rx, y1, rw);
             }
             _ => {
-                self.keys(x, y1, lw);
+                let y2 = y1 + self.keys(x, y1, lw) + if self.v.cfg.show[MUSIC] { 12.0 } else { 18.0 };
                 let bw = (lw - 16.0) / 3.0;
-                for (i, (s, on, a)) in self.switches().into_iter().enumerate() { self.button(&s, x + (bw + 8.0) * (i % 3) as f32, y1 + 128.0 + 52.0 * (i / 3) as f32, bw, on, a) }
-                self.slider(2, x, y1 + 250.0, lw.min(420.0), true);
+                for (i, (s, on, a)) in self.switches().into_iter().enumerate() { self.button(&s, x + (bw + 8.0) * (i % 3) as f32, y2 + 52.0 * (i / 3) as f32, bw, on, a) }
+                self.slider(2, x, y2 + if self.v.cfg.show[MUSIC] { 112.0 } else { 122.0 }, lw.min(420.0), true);
                 self.profile(rx, y1, rw);
             }
         }
@@ -619,6 +675,8 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
     let bg = c[BG];
     let t = ink(bg);
     let time = v.cfg.show[TIME];
+    // Nel pannello il brano resta anche in pausa, per poterlo riprendere.
+    let song = v.d.song.as_ref().filter(|_| v.cfg.show[MUSIC]);
     let k = match theme {
         Blocchi => Kit { body: Font::Bold, bold: Font::Bold, radius: 0.0, bg, ink: t, off: mix(bg, t, 0.17) },
         Capsula => { let card = mix(bg, t, 0.075); Kit { body: Font::FMed, bold: Font::FBold, radius: 22.0, bg: card, ink: t, off: mix(card, t, 0.12) } }
@@ -631,9 +689,11 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
     if let Some(i) = v.ui.open.filter(|i| *i < v.log.len()) { p.open(i, w, h) } else if v.ui.page == Page::Saver { p.saver(w, h) } else if v.ui.page == Page::News && v.ui.news.is_some() { p.news(w, h) } else { match theme {
         Blocchi => {
             let (sh, lh) = (412.0, 176.0);
-            let top = h - sh - lh;
+            let mh = if song.is_some() { 72.0 } else { 0.0 };
+            let top = h - sh - lh - mh;
             g.rect(0.0, 0.0, w, top, c[FPS]);
-            p.session([32.0, 28.0, w - 64.0, top - 40.0], c[FPS], (Font::Wide, if top < 310.0 { 112.0 } else { 132.0 }), (ink(c[FPS]), 2.5), (shade(c[FPS]), 1.0));
+            let big = if song.is_some() { ((top - 240.0) * 0.5 + 104.0).clamp(88.0, 109.0) } else if top < 310.0 { 112.0 } else { 132.0 };
+            p.session([32.0, 28.0, w - 64.0, top - if song.is_some() { 31.0 } else { 40.0 }], c[FPS], (Font::Wide, big), (ink(c[FPS]), 2.5), (shade(c[FPS]), 1.0));
             let bs = blocks(v);
             let n = if time { 4 } else { 3 };
             let col = |i: usize| (w * i as f32 / n as f32).round();
@@ -647,12 +707,14 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
                 let (x0, x1) = (col(i), col(i + 1));
                 draw_block(g, b, c[b.comp], [x0, top, x1 - x0, lh], 56.0, 52.0, 0);
             }
-            p.wide(32.0, top + lh + 24.0, w - 64.0, sh - 24.0 - 14.0);
+            if let Some(s) = song { p.tape(s, top + lh, w, mh) }
+            p.wide(32.0, top + lh + mh + 24.0, w - 64.0, sh - 24.0 - 14.0);
         }
         Capsula => {
             let (card, ch) = (p.k.bg, 212.0);
             // Orologio in una scheda tutta sua, sopra la sessione.
-            let top = if time { 100.0 + gap } else { 0.0 };
+            let above = if time { 100.0 + gap } else { 0.0 };
+            let top = above + if song.is_some() { 88.0 + gap } else { 0.0 };
             let sh = h - pad * 2.0 - gap - ch - top;
             if time {
                 let (fh, bg) = (56.0, if v.d.ring { t } else { card });
@@ -661,6 +723,7 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
                 let bw = (lw - 52.0 - fw - 24.0 - 40.0).min(300.0);
                 p.clock([pad + 28.0, pad + 36.0, lw - 56.0 - fw - 24.0], [pad + lw - 28.0 - fw, pad + 22.0, fh], [pad + 24.0, pad + 52.0, bw], [pad + 28.0 + bw, pad + 52.0, 36.0, 32.0], &plain(v.cfg, bg, if v.d.ring { ink(bg) } else { digits_ink(&c, bg) }, (0, 0.0), 1.0, 1.0), bg, ink(bg));
             }
+            if let Some(s) = song { p.disc(s, [pad, pad + above, lw, 88.0]) }
             for r in [[pad, pad + top, lw, sh], [rx, pad, rw, h - pad * 2.0]] { g.rrect(r[0], r[1], r[2], r[3], 30.0, card, 1.0) }
             p.session([pad + 28.0, pad + top + 26.0, lw - 56.0, sh - 44.0], card, (Font::FBold, 116.0), (c[FPS], 2.5), (c[FPS], 0.18));
             let cw = (lw - gap * 2.0) / 3.0;
@@ -687,9 +750,14 @@ pub fn panel(g: &Gfx, v: &View, w: f32, h: f32) -> Vec<Hit> {
                 if v.d.ring { g.rect(pad, y + 108.0, fw, 5.0, t) }
                 y += 136.0;
             }
+            if let Some(s) = song {
+                let top = if time { y - 8.0 } else { y };
+                p.letters(s, pad, top, lw);
+                y = top + 98.0;
+            }
             // Il tabellone occupa tutta la larghezza: ne segue l'altezza delle palette.
             let fh = (16..=40).rev().map(|h| h as f32).find(|h| board_w(*h) <= lw).unwrap_or(16.0);
-            let keep = |c: usize| c != FPS && c != CLOCK;
+            let keep = |c: usize| c != FPS && c != CLOCK && c != SONG;
             let bh = ((fh * 1.4).round() + (fh * 0.3).round()) * if v.d.ping.is_some() { 4.0 } else { 3.0 };
             let by = h - pad - bh + (fh * 0.3).round();
             board(g, v, pad, by, fh, 0, bg, keep);
@@ -720,6 +788,8 @@ mod tests {
         for theme in THEMES { for state in 0..13 { for ses in [Some(&s), None] {
             let mut d = crate::demo::data(0);
             let mut cfg = Config { lang, theme, alerts: true, ..Default::default() };
+            // Con e senza musica: cambia il posto della sessione e delle scorciatoie.
+            if state % 4 == 2 && ses.is_none() { cfg.show[MUSIC] = false }
             let mut ui = Ui { tab: state % 4, game: "Fallout 76".into(), ..Default::default() };
             match state { 1 => ui.tool = Some(0), 2 => { ui.tool = Some(1); cfg.alarm_on = true } 3 => { d.digits = Some([[0, 0, 1, 9, 5, 9]; 2]); ui.run = Run::On; cfg.alarm_on = true } 4 => { d.digits = Some([[0; 6]; 2]); d.ring = true } 5 => ui.run = Run::Paused, 6 => { ui.open = Some(0); ui.style = theme; ui.ended = true } 8 => ui.pick = Some(CLOCK), _ => {} }
             // Salvaschermo in ogni stile che cambia la pagina, e le facce dell'aggiornamento.

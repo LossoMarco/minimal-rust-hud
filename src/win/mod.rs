@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod frames;
 pub mod gpu;
 pub mod image;
+pub mod music;
 pub mod ping;
 pub mod power;
 pub mod sensors;

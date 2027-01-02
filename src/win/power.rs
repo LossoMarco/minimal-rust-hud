@@ -122,6 +122,8 @@ pub unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
         WM_ERASEBKGND => return LRESULT(1),
         WM_SETCURSOR => { SetCursor(None); return LRESULT(1) }
         WM_MOUSEMOVE => if app(|a| a.stirred()) == Some(true) { close() },
+        // I tasti di volume e musica (da 0xAD a 0xB3) vanno a chi li aspetta, e il salvaschermo resta aperto.
+        WM_KEYDOWN | WM_SYSKEYDOWN if (0xAD..=0xB3).contains(&w.0) => return DefWindowProcW(h, msg, w, l),
         WM_KEYDOWN | WM_SYSKEYDOWN | WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_MOUSEWHEEL | WM_MOUSEHWHEEL => touched(),
         WM_CLOSE => close(),
         _ => return DefWindowProcW(h, msg, w, l),

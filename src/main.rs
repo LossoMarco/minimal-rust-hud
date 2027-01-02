@@ -9,8 +9,10 @@ mod demo;
 mod fps;
 mod game;
 mod gfx;
+mod icon;
 mod idle;
 mod lang;
+mod music;
 mod net;
 mod panel;
 mod saver;
@@ -35,10 +37,11 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::mpsc::Receiver, time::Inst
 use sys::{Point, Rect, Result, Screen, Win};
 use ui::{Act, Hit, Opt, Page, Run, Ui, View};
 
-/// Timer: il giro dei dati, le palette che cadono, il salvaschermo.
+/// Timer: il giro dei dati, le palette che cadono, il salvaschermo, la risposta a un comando della musica.
 const TICK: usize = 1;
 const FALL: usize = 2;
 pub const SPIN: usize = 3;
+pub const ECHO: usize = 4;
 /// Cose da fare appena lo stato è libero: il pannello, la cartolina di fine partita, il salvaschermo, una versione nuova…
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Note { Open, Card, Saver, News, Restart, Grab }
@@ -71,6 +74,8 @@ struct App {
     flip: Option<Instant>, at: Point,
     /// Salvaschermo aperto, attesa prima che parta, versioni nuove.
     saver: Option<idle::Show>, wait: idle::Wait, updater: update::Updater,
+    /// Musica: chi la ascolta, le sue scorciatoie occupate, giri che restano per vedere l'effetto di un comando.
+    music: music::Music, tuned: bool, tries: u32,
 }
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
 /// Un gioco in finestra disegna di continuo: almeno 20 fotogrammi al secondo per 5 secondi. Poi vale finché resta aperto.
@@ -135,6 +140,7 @@ impl App {
             (self.d.ping, self.d.loss) = self.net.tick(self.online);
             frames = new;
         }
+        self.tune();
         self.d.old = if old.wYear == 0 { self.d.time } else { old };
         self.d.flip = if sys::animations() { 1.0 } else { 0.0 };
         // Il prossimo giro cade appena dopo lo scatto del secondo, così l'orologio non ne salta nessuno.
@@ -153,6 +159,41 @@ impl App {
         self.grab();
         if self.saver.is_some() { return self.draw_saver() }
         self.draw_overlay(false);
+        self.repaint();
+        if self.d.flip > 0.0 && (self.g.moves() || self.panel_open()) { self.fall() }
+    }
+    /// La musica si ascolta solo se si vede da qualche parte, e i suoi tasti si occupano solo mentre c'è.
+    fn tune(&mut self) {
+        let show = self.cfg.show[MUSIC];
+        if self.demo.is_none() {
+            self.music.want(show || (self.cfg.saver.values[TUNE] && (self.saver.is_some() || self.ui.page == Page::Saver)));
+            self.d.song = self.music.now();
+        }
+        let on = show && self.d.song.is_some();
+        if on != self.tuned { self.tuned = on; if self.capture.is_none() { self.bind() } }
+    }
+    fn command(&mut self, i: usize) {
+        if self.demo.is_some() || self.d.song.is_none() { return }
+        self.music.send(music::CMDS[i]);
+        self.tries = 25;
+        sys::timer(self.hwnd, ECHO, 80);
+    }
+    /// Dopo un comando si aspetta che cambi qualcosa e lo si mostra subito, senza attendere il giro del secondo.
+    fn echo(&mut self) {
+        self.tries = self.tries.saturating_sub(1);
+        let (new, old) = (self.music.now(), self.s.song.clone());
+        let same = match (&new, &old) { (Some(a), Some(b)) => a.title == b.title && a.artist == b.artist && a.playing == b.playing && (a.pos - b.pos - if b.playing { (a.at - b.at).as_secs_f32() } else { 0.0 }).abs() < 1.5, (a, b) => a.is_some() == b.is_some() };
+        if same { if self.tries == 0 { sys::stop(self.hwnd, ECHO) } return }
+        sys::stop(self.hwnd, ECHO);
+        self.d.song = new;
+        if self.saver.is_some() { return }
+        // Cadono solo le palette del brano: l'ora resta ferma.
+        self.d.old = self.d.time;
+        if let Some(n) = &mut self.d.digits { n[1] = n[0] }
+        self.d.flip = if sys::animations() { 1.0 } else { 0.0 };
+        self.s = self.win.mean(&self.d, self.cfg.secs());
+        self.prev = Data { song: old, ..self.s.clone() };
+        self.draw_overlay(true);
         self.repaint();
         if self.d.flip > 0.0 && (self.g.moves() || self.panel_open()) { self.fall() }
     }
@@ -336,11 +377,12 @@ impl App {
         let v = ((lo as f32 + t * (hi - lo) as f32) / step as f32).round() as u32 * step;
         if v != self.cfg.slider(i) { self.cfg.set_slider(i, v); self.refresh() }
     }
-    fn unbind(&self) { for i in 0..4 { sys::unbind(self.hwnd, i) } }
+    fn unbind(&self) { for i in 0..KEYS.len() { sys::unbind(self.hwnd, i) } }
     fn bind(&mut self) {
         self.unbind();
         self.capture = None;
-        self.busy = self.cfg.keys.iter().enumerate().filter(|(i, k)| !sys::bind(self.hwnd, *i, **k)).map(|x| *x.1).collect();
+        let n = if self.tuned { KEYS.len() } else { PLAIN };
+        self.busy = self.cfg.keys.iter().enumerate().take(n).filter(|(i, k)| !sys::bind(self.hwnd, *i, **k)).map(|x| *x.1).collect();
         self.redraw();
     }
     /// Tasto premuto durante la scelta di una scorciatoia: quelli non adatti si ignorano, quelli già di un altro comando si segnalano.
@@ -429,6 +471,7 @@ impl App {
     fn changed(&mut self) {
         self.save();
         self.sound.set(self.cfg.volume);
+        self.tune();
         // I colori del gioco possono dipendere dai propri.
         self.dress();
     }
@@ -507,6 +550,7 @@ impl App {
                 self.cfg.colors[t][i] = SWATCHES[n];
                 self.own_colors();
             }
+            Act::Music(i) => { self.command(i); return None }
             Act::Tool(i) => { self.ui.tool = if self.ui.tool == Some(i) { None } else { Some(i) }; self.repaint(); return None }
             Act::Digit(i, up) => {
                 let (alarm, step) = (self.ui.tool == Some(1), panel::DIGITS[i]);
@@ -575,6 +619,7 @@ fn hotkey(i: usize) {
         0 => { app(|a| { a.cfg.theme = THEMES[(a.cfg.theme as usize + 1) % 3]; a.changed() }); }
         1 => { app(|a| { a.expanded ^= true; a.visible = true; a.draw_overlay(true) }); }
         2 => { app(|a| { a.visible ^= true; a.draw_overlay(true) }); }
+        PLAIN.. => { app(|a| a.command(i - PLAIN)); }
         _ => if app(|a| sys::visible(a.panel) && sys::front() == a.panel) == Some(true) { close_panel() } else { sys::show_panel(false) }
     }
 }
@@ -603,6 +648,7 @@ fn beat(id: usize) {
     match id {
         FALL => { app(|a| a.animate()); }
         SPIN => { app(|a| a.spin_saver()); }
+        ECHO => { app(|a| a.echo()); }
         _ => { app(|a| a.tick()); if let Some(n) = app(|a| a.wait()).flatten() { idle::go(n) } }
     }
 }
@@ -664,12 +710,11 @@ fn close_panel() {
 }
 
 // ---------- avvio e chiusura ----------
-/// L'icona del programma, disegnata al volo: le quattro tessere del tema Blocchi.
+/// L'icona del programma, disegnata al volo.
 fn icon(res: &Rc<Res>, side: i32) -> Result<Gfx> {
     let mut g = Gfx::new(res)?;
     g.begin(side, side, side as f32 / 32.0)?;
-    let p = PRESETS[0][0].1;
-    for (i, (x, y)) in [(2.0, 2.0), (17.0, 2.0), (2.0, 17.0), (17.0, 17.0)].into_iter().enumerate() { g.rect(x, y, 13.0, 13.0, p[i]) }
+    for (x, y, w, h, c) in icon::ICON { g.rect(x as f32, y as f32, w as f32, h as f32, c) }
     g.end()?;
     Ok(g)
 }
@@ -685,7 +730,7 @@ impl App {
         APP.with(|a| *a.borrow_mut() = Some(App {
             g, pg: None, hwnd, panel, sensors, meter: fps::Meter::new(), status, d: Data::default(), win: Window::default(), s: Data::default(), prev: Data::default(), hist: History::default(), rec: None, base: cfg.clone(), play: None, ui: Ui { managed: sys::web::managed(), ..Default::default() },
             log: if demo { demo::log() } else { Log::load() }, clock: Default::default(), sound: sound::Sound::new(cfg.volume), alerts: Default::default(), net: Default::default(), online: false, game: None, seen: (0, false), expanded: false, visible: true, shown: false, key: String::new(),
-            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, demo: demo.then_some(0), cfg, res, auto: sys::startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0, flip: None, at: Point::default(), saver: None, wait: Default::default(), updater: Default::default(),
+            hover: None, focus: None, hits: vec![], busy: vec![], capture: None, demo: demo.then_some(0), cfg, res, auto: sys::startup::is_on(), steady: (0, 0), front: 0, drag: None, slide: None, ticks: 0, flip: None, at: Point::default(), saver: None, wait: Default::default(), updater: Default::default(), music: Default::default(), tuned: false, tries: 0,
         }));
         Ok(())
     }

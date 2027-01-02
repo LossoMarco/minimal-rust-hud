@@ -1,9 +1,23 @@
 //! Dati simulati (7800X3D + RTX 5070) per provare la grafica senza giocare: `hud --demo`, `hud --foto cartella`.
-use crate::{config::*, lang::{self, tr, K}, card, gfx::{Gfx, Res}, panel, sensors::Data, session::*, ui, update::Step};
+use crate::{config::*, music::{Pic, Song}, lang::{self, tr, K}, card, gfx::{Gfx, Res}, panel, sensors::Data, session::*, ui, update::Step};
 use crate::sys::Time;
+use std::{sync::{Arc, OnceLock}, time::Instant};
 
 fn wave(t: f32, a: f32, b: f32, c: f32, p: f32) -> f32 { a * (t * 0.21 + p).sin() + b * (t * 0.57 + p * 2.0 + 1.0).sin() + c * (t * 1.7 + p * 3.0 + 2.0).sin() }
 
+/// Un brano inventato, con una copertina disegnata qui: notte, luna e monti. In Linux la copertina non c'è mai.
+fn song(i: i32) -> Song {
+    static COVER: OnceLock<Arc<Pic>> = OnceLock::new();
+    let cover = COVER.get_or_init(|| {
+        let px = (0..160 * 160).flat_map(|n| {
+            let (x, y) = ((n % 160) as f32, (n / 160) as f32);
+            let hill = [(0.0, 112.0), (40.0, 86.0), (72.0, 110.0), (110.0, 92.0), (160.0, 124.0)].windows(2).find(|p| x < p[1].0).map_or(160.0, |p| p[0].1 + (p[1].1 - p[0].1) * (x - p[0].0) / (p[1].0 - p[0].0));
+            if y > hill { [0x1c, 0x51, 0xe2, 255] } else if (x - 102.0).hypot(y - 56.0) < 31.0 { [0x3f, 0xd2, 0xff, 255] } else { [0x4d, 0x24, 0x1c, 255] }
+        }).collect();
+        Arc::new(Pic { side: 160, px })
+    }).clone();
+    Song { title: "Midnight Lights".into(), artist: "Nora Vale".into(), playing: true, cover: cfg!(windows).then_some(cover), pos: (134 + i).rem_euclid(232) as f32, len: 232.0, at: Instant::now(), quiet: false }
+}
 pub fn data(i: i32) -> Data {
     let t = i as f32;
     Data {
@@ -11,7 +25,7 @@ pub fn data(i: i32) -> Data {
         ping: Some(38.0 + wave(t, 2.0, 1.0, 1.0, 2.0)), loss: Some(0.0), gpu_name: "RTX 5070".into(), gpu_u: Some(96.0 + wave(t, 1.0, 1.0, 0.6, 1.0)), gpu_t: Some(64.0 + wave(t, 0.8, 0.5, 0.0, 2.0)),
         gpu_w: Some(221.0 + wave(t, 5.0, 4.0, 3.0, 1.0)), gpu_mhz: Some(2730.0 + wave(t, 12.0, 8.0, 5.0, 3.0)), vram: Some(8.1), vram_tot: Some(12.0),
         cpu_name: "Ryzen 7 7800X3D".into(), cpu_u: Some(41.0 + wave(t, 4.0, 3.0, 3.0, 4.0)), cpu_t: Some(71.0 + wave(t, 1.0, 0.8, 0.5, 5.0)),
-        cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), ram_mhz: Some(6000.0), mm: Default::default(),
+        cpu_w: Some(62.0 + wave(t, 3.0, 2.0, 1.0, 4.0)), cpu_ghz: Some(4.85), ram: Some(17.4 + wave(t, 0.1, 0.05, 0.0, 6.0)), ram_tot: Some(32.0), ram_mhz: Some(6000.0), mm: Default::default(), song: Some(song(i)),
         time: Time { wYear: 2026, wMonth: 12, wDayOfWeek: 3, wDay: 30, wHour: 21, wMinute: 47, wSecond: (36 + i).rem_euclid(60) as u16, ..Default::default() }, ..Default::default()
     }
 }
@@ -33,7 +47,7 @@ pub fn session() -> Summary {
 /// Partite di esempio per lo storico.
 pub fn log() -> Log {
     let s = session();
-    let look = |game: &str| match game { "F1 25" => [0xebf0f2, 0xd53933, 0x4792c7, 0xde8f68, 0x1c100f, 0xff8578, 0xe89692, 0xff8578], "Minecraft" => [0xece6e5, 0x508d27, 0xaf6b37, 0x8ac357, 0x1e1007, 0x8cbf72, 0x9eba86, 0x8cbf72], "Fallout 76" => PRESETS[0][0].1, _ => PRESETS[2][0].1 };
+    let look = |game: &str| match game { "F1 25" => [0xebf0f2, 0xd53933, 0x4792c7, 0xde8f68, 0x1c100f, 0xff8578, 0xe89692, 0xff8578, 0x98bddb], "Minecraft" => [0xece6e5, 0x508d27, 0xaf6b37, 0x8ac357, 0x1e1007, 0x8cbf72, 0x9eba86, 0x8cbf72, 0xd9a68f], "Fallout 76" => PRESETS[0][0].1, _ => PRESETS[2][0].1 };
     let g = |game: &str, day, secs, avg: f32, low, gpu, cpu| Summary { game: game.into(), day: [2026, 12, day], secs, avg, low, gpu, cpu, fps: s.fps.iter().map(|f| f * avg / s.avg).collect(), look: look(game), ..s.clone() };
     Log(vec![s.clone(), g("F1 25", 29, 3120, 121.0, 88.0, 70.0, 76.0), g("Minecraft", 28, 7800, 144.0, 119.0, 58.0, 71.0), g("Fallout 76", 27, 11100, 134.0, 97.0, 68.0, 74.0), g("F1 25", 26, 4800, 119.0, 90.0, 69.0, 77.0), g("Cyberpunk 2077", 23, 9240, 87.0, 64.0, 72.0, 79.0), g("Red Dead Redemption 2", 21, 5400, 96.0, 71.0, 71.0, 73.0)])
 }
@@ -80,7 +94,8 @@ pub fn shots(dir: &str, code: &str, exe: Option<&str>) -> crate::sys::Result<()>
         for style in 0..crate::saver::STYLES {
             for (n, values, ms, light, size) in [("", 4, f32::MAX, 0, (1280, 720)), ("-cinque", 5, f32::MAX, 0, (1720, 720)), ("-uno", 1, f32::MAX, 0, (1280, 800)), ("-minuto", 4, 330.0, 1, (1280, 720))] {
                 let mut cfg = Config { lang: l, ..Default::default() };
-                cfg.saver.values = std::array::from_fn(|i| i < values);
+                // Con la musica, tranne in uno.
+                cfg.saver.values = std::array::from_fn(|i| if i == TUNE { values > 1 } else { i < values });
                 cfg.saver.light = light;
                 let (d, mut old) = (idle(0), idle(-1));
                 if ms < f32::MAX { old.time = Time { wHour: 20, wMinute: 59, wSecond: 59, ..d.time } }

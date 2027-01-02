@@ -1,4 +1,5 @@
 //! Immagini e nome dei programmi, con le funzioni di Windows.
+use crate::music::Pic;
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::GENERIC_READ;
@@ -49,6 +50,21 @@ fn shrink(f: &IWICImagingFactory, src: &IWICBitmapSource) -> Result<Vec<[u8; 3]>
     }
 }
 fn factory() -> Result<IWICImagingFactory> { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) } }
+/// Copertina di un brano, tagliata quadrata.
+pub fn cover(s: &IStream) -> Result<Pic> {
+    let f = factory()?;
+    unsafe {
+        let c = f.CreateFormatConverter()?;
+        c.Initialize(&f.CreateDecoderFromStream(s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
+        let (mut w, mut h) = (0, 0);
+        c.GetSize(&mut w, &mut h)?;
+        let side = w.min(h);
+        let r = WICRect { X: ((w - side) / 2) as i32, Y: ((h - side) / 2) as i32, Width: side as i32, Height: side as i32 };
+        let mut px = vec![0u8; (side * side * 4) as usize];
+        c.CopyPixels(&r, side * 4, &mut px)?;
+        Ok(Pic { side: side as usize, px })
+    }
+}
 pub fn pixels(p: &Path) -> Result<Vec<[u8; 3]>> {
     let f = factory()?;
     unsafe { let d = f.CreateDecoderFromFilename(&HSTRING::from(p), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?; shrink(&f, &d.GetFrame(0)?.cast()?) }

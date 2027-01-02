@@ -10,6 +10,7 @@ pub mod frames;
 pub mod image;
 mod keys;
 mod menu;
+pub mod music;
 pub mod ping;
 pub mod power;
 pub mod sensors;
@@ -43,8 +44,8 @@ pub const NOT_GAMES: &[&str] = &["hud", "plasmashell", "kwin_x11", "kwin_wayland
     "epiphany", "vlc", "mpv", "totem", "celluloid", "haruna", "dragon", "smplayer", "code", "codium", "discord", "obs", "steam", "steamwebhelper", "heroic", "lutris", "bottles", "spotify", "gnome-terminal-server", "konsole", "xterm", "alacritty", "kitty", "foot", "wezterm-gui", "ptyxis",
     "dolphin", "nautilus", "thunar", "nemo", "kate", "gedit", "gimp", "krita", "blender", "soffice.bin", "slack", "teams", "telegram-desktop", "thunderbird", "signal-desktop", "virt-manager", "remote-viewer", "virtualbox", "virtualboxvm", "swaylock", "i3lock", "xscreensaver"];
 
-struct State { timers: [Cell<Option<Instant>>; 4], notes: RefCell<VecDeque<Note>>, dirty: Cell<bool>, quit: Cell<bool>, panel: Cell<Win>, overlay: Cell<Win>, saver: Cell<Win>, hand: Cell<bool>, at: Cell<Option<Point>> }
-thread_local!(static S: State = const { State { timers: [const { Cell::new(None) }; 4], notes: RefCell::new(VecDeque::new()), dirty: Cell::new(false), quit: Cell::new(false), panel: Cell::new(0), overlay: Cell::new(0), saver: Cell::new(0), hand: Cell::new(false), at: Cell::new(None) } });
+struct State { timers: [Cell<Option<Instant>>; 5], notes: RefCell<VecDeque<Note>>, dirty: Cell<bool>, quit: Cell<bool>, panel: Cell<Win>, overlay: Cell<Win>, saver: Cell<Win>, hand: Cell<bool>, at: Cell<Option<Point>> }
+thread_local!(static S: State = const { State { timers: [const { Cell::new(None) }; 5], notes: RefCell::new(VecDeque::new()), dirty: Cell::new(false), quit: Cell::new(false), panel: Cell::new(0), overlay: Cell::new(0), saver: Cell::new(0), hand: Cell::new(false), at: Cell::new(None) } });
 
 /// Sessione Wayland: le finestre X11 ci sono lo stesso, ma tastiera e tempi di inattività vanno chiesti altrove.
 pub fn wayland() -> bool { std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()) }
@@ -238,7 +239,11 @@ fn handle(e: Event) {
     }
     motion();
     if menu::event(&e) || clip::event(&e) || tray::event(&e) { return }
-    if saver != 0 { if let Event::KeyPress(_) | Event::ButtonPress(_) = &e { return idle::touched() } }
+    if saver != 0 {
+        // I tasti di volume e musica non lo chiudono.
+        if let Event::KeyPress(k) = &e { if x::with(|x| Ok(x.keys.borrow().media(k.detail))) == Some(true) { return } }
+        if let Event::KeyPress(_) | Event::ButtonPress(_) = &e { return idle::touched() }
+    }
     match &e {
         Event::KeyPress(k) if k.event != panel => {
             let i = x::with(|x| { let s = x.keys.borrow(); Ok(if s.repeated(k) { None } else { s.hotkey(k) }) }).flatten();
@@ -311,7 +316,7 @@ fn turn_once() -> Result<()> {
     motion();
     while let Some(n) = S.with(|s| s.notes.borrow_mut().pop_front()) { heed(n) }
     let now = Instant::now();
-    for id in 1..4 { if S.with(|s| s.timers[id].get()).is_some_and(|t| t <= now) { timer(0, id, if id == TICK { 1000 } else { 15 }); beat(id) } }
+    for id in 1..5 { if S.with(|s| s.timers[id].get()).is_some_and(|t| t <= now) { timer(0, id, match id { TICK => 1000, ECHO => 80, _ => 15 }); beat(id) } }
     if S.with(|s| s.dirty.take()) {
         app(|a| if visible(a.panel) && a.paint_panel() { if let Some(g) = &a.pg { blit(a.panel, g, Point::default(), &[[0, 0, g.w, g.h]]) } });
     }

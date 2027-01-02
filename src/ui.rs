@@ -2,6 +2,7 @@
 use crate::config::*;
 use crate::gfx::{Al, Font, Gfx};
 use crate::lang::{decimal, tr, K};
+use crate::music::Song;
 use crate::sensors::Data;
 use crate::session::{pace, History, Summary};
 use crate::update::Step;
@@ -22,6 +23,8 @@ pub enum Act {
     Open(usize), Scroll(bool), Style(Theme), Copy, Close,
     /// Timer (0) e sveglia (1): apre la scelta, cambia una cifra, minuti pronti, avvia o ferma, azzera.
     Tool(usize), Digit(usize, bool), Mins(u32), Go, Zero,
+    /// Comandi della musica, nell'ordine di `music::CMDS`.
+    Music(usize),
     /// Salvaschermo: apre le impostazioni, cambia una scelta, lo fa partire.
     Saver, Set(Opt, usize), Try,
     /// Aggiornamenti: li cerca o no, apre la proposta, installa, mostra cosa cambia, rimanda, salta la versione. Cartolina: non più a fine partita.
@@ -199,23 +202,25 @@ pub fn pixel(g: &Gfx, bg: u32, flip: Option<f32>, new: [u32; 2], old: [u32; 2], 
     };
     if flip.is_none() { draw() } else { g.live([x, y, w, h], (bg, 1.0), draw) }
 }
-/// Una paletta divisa a metà dal perno. Quando cambia, la metà sopra con il segno vecchio cade sul perno e scopre quello nuovo.
-fn cell(g: &Gfx, l: &Leaf, flip: f32, n: char, o: char, x: f32, y: f32, h: f32) {
-    if n == o && g.redoing() { return }
+/// Una paletta divisa a metà dal perno. Quando cambia, la metà sopra con il segno vecchio cade sul perno e scopre quello nuovo. Aspetto e segno: adesso e prima.
+fn cell(g: &Gfx, [l, b]: [&Leaf; 2], flip: f32, n: char, o: char, x: f32, y: f32, h: f32) {
+    let same = n == o && l.ink == b.ink && l.tones == b.tones;
+    if same && g.redoing() { return }
     let w = flap(h).0;
     let (size, mid, cut) = (h * l.size, y + h / 2.0, (h / 26.0).clamp(1.5, 6.0));
     // Mezza paletta: `side` 0 sopra e 1 sotto, visibile solo tra `from` e `to` (frazioni della sua altezza, dal perno in fuori).
-    let half = |ch: char, side: usize, from: f32, to: f32, dark: f32| {
+    let half = |(ch, l): (char, &Leaf), side: usize, from: f32, to: f32, dark: f32| {
         if to - from < 0.01 { return }
         let (s, edge) = if side == 0 { (-1.0, mid - cut / 2.0) } else { (1.0, mid + cut / 2.0) };
         let (p, q) = (edge + s * from * (h - cut) / 2.0, edge + s * to * (h - cut) / 2.0);
         g.clip([x, p.min(q), w, (p - q).abs()], || {
             g.rect_a(x, y, w, h, mix(l.tones[side], 0, dark), l.a);
-            if ch != ' ' { g.glyph(ch, x + w / 2.0, mid + size * 0.345, l.font, size, w * 0.9, l.ink) }
+            if ch == NOTE { note(g, x + w / 2.0, mid, size * 0.72, l.ink) } else if ch != ' ' { g.glyph(ch, x + w / 2.0, mid + size * 0.345, l.font, size, w * 0.9, l.ink) }
         });
     };
+    let (n, o) = ((n, l), (o, b));
     let draw = || {
-        if n == o || flip <= 0.0 { half(n, 0, 0.0, 1.0, 0.0); half(n, 1, 0.0, 1.0, 0.0); return }
+        if same || flip <= 0.0 { half(n, 0, 0.0, 1.0, 0.0); half(n, 1, 0.0, 1.0, 0.0); return }
         // Cade accelerando, come per il suo peso: da 1 (in alto) a 0 (di taglio) a -1 (in basso).
         let turn = ((1.0 - flip).powf(1.7) * std::f32::consts::PI).cos();
         // Ferme dietro: sopra il segno nuovo, sotto il vecchio; si disegna solo ciò che la paletta in movimento non copre.
@@ -226,13 +231,13 @@ fn cell(g: &Gfx, l: &Leaf, flip: f32, n: char, o: char, x: f32, y: f32, h: f32) 
         let edge = if side == 0 { mid - cut / 2.0 } else { mid + cut / 2.0 };
         if k > 0.02 { g.squash(edge, k, || half(ch, side, 0.0, 1.0, (1.0 - k) * 0.3)) }
     };
-    if n == o { draw() } else { g.live([x, y, w, h], l.under, draw) }
+    if same { draw() } else { g.live([x, y, w, h], l.under, draw) }
 }
 /// Una scritta su palette, una lettera ciascuna; `old` è quella che c'era prima. Restituisce la larghezza.
 pub fn row(g: &Gfx, l: &Leaf, flip: f32, new: &str, old: &str, x: f32, y: f32, h: f32) -> f32 {
     let ((w, gap, _), halo) = (flap(h), g.halo.replace(l.halo));
     let (mut cx, mut o) = (x, old.chars());
-    for n in new.chars() { cell(g, l, flip, n, o.next().unwrap_or(' '), cx, y, h); cx += w + gap }
+    for n in new.chars() { cell(g, [l, l], flip, n, o.next().unwrap_or(' '), cx, y, h); cx += w + gap }
     g.halo.set(halo);
     cx - gap - x
 }
@@ -242,7 +247,7 @@ pub fn clock(g: &Gfx, l: &Leaf, flip: f32, [new, old]: &[String; 2], x: f32, y: 
     let mut x = x;
     for (n, o) in new.chars().zip(old.chars()) {
         if n == ':' { x += sep - gap; continue }
-        cell(g, l, flip, n, o, x, y, h);
+        cell(g, [l, l], flip, n, o, x, y, h);
         x += w + gap;
     }
     g.halo.set(halo);
@@ -251,6 +256,74 @@ pub fn time_flaps(g: &Gfx, l: &Leaf, d: &Data, secs: bool, x: f32, y: f32, h: f3
 /// Allineamento su `n` palette: a destra i numeri, a sinistra le scritte (che, se lunghe, si tagliano).
 pub fn right(s: &str, n: usize) -> String { format!("{s:>n$}") }
 pub fn left(s: &str, n: usize) -> String { format!("{:<n$}", s.chars().take(n).collect::<String>()) }
+
+// ---------- musica ----------
+/// La nota musicale non c'è nei caratteri della HUD: la si disegna, alta `h` e centrata in `x`, `y`.
+const NOTE: char = '♪';
+fn note(g: &Gfx, x: f32, y: f32, h: f32, c: u32) {
+    let k = h / 15.5;
+    for (a, b, w, h, r) in [(-3.7, -7.75, 11.0, 3.0, 0.0), (-3.7, -7.75, 2.0, 13.0, 0.0), (5.3, -7.75, 2.0, 11.0, 0.0), (-7.3, 3.25, 5.6, 4.5, 2.2), (1.7, 1.25, 5.6, 4.5, 2.2)] { g.rrect(x + a * k, y + b * k, w * k, h * k, r * k, c, 1.0) }
+}
+/// Il brano da mostrare nella HUD: non quello in pausa da un pezzo.
+pub fn song<'a>(cfg: &Config, d: &'a Data) -> Option<&'a Song> { d.song.as_ref().filter(|s| cfg.show[MUSIC] && !s.quiet) }
+/// Una scritta che può essere lunga quanto vuole: si stringe un poco, poi si taglia con i puntini. Restituisce la larghezza.
+pub fn brief(g: &Gfx, s: &str, x: f32, y: f32, w: f32, f: Font, size: f32, c: u32) -> f32 {
+    let size = size * (w / g.width(s, f, size).max(1.0)).clamp(0.84, 1.0);
+    let all = g.width(s, f, size);
+    if all <= w + 0.5 { return g.text(s, x, y, f, size, c, 1.0, Al::L) }
+    let cut = |n: usize| s.chars().take(n).collect::<String>().trim_end().to_string() + "…";
+    let count = s.chars().count();
+    let (mut n, fits) = (((count as f32 * w / all) as usize + 2).min(count), |n: usize| n == 0 || g.width(&cut(n), f, size) <= w);
+    while !fits(n) { n -= 1 }
+    g.text(&cut(n), x, y, f, size, c, 1.0, Al::L)
+}
+/// Segni dei comandi, alti il doppio di `s`: 0 avvia, 1 pausa, 2 precedente, 3 successivo.
+pub fn sign(g: &Gfx, i: usize, x: f32, y: f32, s: f32, c: u32) {
+    let tri = |from: f32, to: f32| { let p = [(from, -s), (to, 0.0), (from, s)].map(|p| Vector2 { x: x + p.0 * s, y: y + p.1 }); g.curve(&p, y + s, (c, 1.0), Some((c, 1.0))) };
+    let bar = |at: f32, w: f32| g.rrect(x + at * s, y - s, w * s, s * 2.0, 0.5, c, 1.0);
+    match i { 0 => tri(-0.65, 1.0), 1 => { bar(-0.8, 0.55); bar(0.25, 0.55) } 2 => { bar(-1.0, 0.35); tri(1.0, -0.45) } _ => { tri(-1.0, 0.45); bar(0.65, 0.35) } }
+}
+/// La copertina; finché non c'è, una nota sul colore `c`.
+pub fn cover(g: &Gfx, song: &Song, [x, y, s]: [f32; 3], r: f32, c: u32) {
+    if let Some(p) = &song.cover { return g.pic(p, x, y, s, r) }
+    g.rrect(x, y, s, s, r, mix(c, ink(c), 0.14), 1.0);
+    note(g, x + s / 2.0, y + s / 2.0, s * 0.48, ink(c));
+}
+/// La striscia della musica, come le altre tessere: il colore pieno arriva fin dove è arrivato il brano. I testi non passano `stop`.
+pub fn strip(g: &Gfx, s: &Song, c: u32, [x, y, w, h]: [f32; 4], clear: u32, stop: Option<f32>) {
+    let (a, (t, halo), full) = (1.0 - clear as f32 / 100.0, face(c, clear), (w * s.frac()).round());
+    g.rect_a(x, y, full, h, c, a);
+    g.rect_a(x + full, y, w - full, h, tint(c), a);
+    cover(g, s, [x, y, h], 0.0, c);
+    g.halo.set(halo);
+    let (one, two, big, small) = (y + h * 0.46, y + h * 0.78, h * 0.3, h * 0.22);
+    let end = x + w - h * 0.44;
+    let tw = g.text(&s.time(), end, one, Font::Wide, big, t, 1.0, Al::R).max(g.text("Spotify", end, two, Font::Bold, small, t, 1.0, Al::R));
+    let (tx, stop) = (x + h * 1.28, stop.unwrap_or(end - tw - h * 0.4));
+    brief(g, &s.title, tx, one, stop - tx, Font::Wide, big, t);
+    brief(g, &s.artist, tx, two, stop - tx, Font::Bold, small, t);
+    g.halo.set((0, 0.0));
+}
+/// Palette della parte già suonata e di quella che manca: cifre di un altro colore, oppure palette più chiare se sono loro a essere colorate.
+fn played(p: &Palette, solid: bool, clear: u32, bg: u32) -> [Leaf; 2] {
+    let l = solari(p, solid, SONG, clear, bg);
+    if solid { let mut q = *p; q[SONG] = tint(p[SONG]); return [l, solari(&q, true, SONG, clear, bg)] }
+    let far = |a: u32, b: u32| (0..3).map(|i| (a >> (i * 8) & 255).abs_diff(b >> (i * 8) & 255)).max() > Some(70);
+    // Se il tema ha un colore solo, la parte che manca è più spenta.
+    let rest = Some(legible(p[GPU], l.tones)).filter(|c| far(*c, l.ink)).unwrap_or_else(|| (0..=10).map(|k| mix(l.tones[1], l.ink, 0.5 + k as f32 / 20.0)).find(|c| l.tones.iter().all(|t| contrast(*c, *t) >= 3.0)).unwrap_or(l.ink));
+    [l, Leaf { ink: rest, ..l }]
+}
+/// Il brano su `n` palette: le lettere prendono colore una alla volta, man mano che va avanti. `now` e `was`: brano e ora, adesso e un secondo prima.
+pub fn title(g: &Gfx, looks: (&Palette, bool, u32, u32), flip: f32, now: (&Song, &Time), was: (Option<&Song>, &Time), n: usize, artist: bool, [x, y, h]: [f32; 3]) -> f32 {
+    let (p, solid, clear, bg) = looks;
+    let (l, (w, gap, _)) = (played(p, solid, clear, bg), flap(h));
+    let text = |s: Option<&Song>, t: &Time| { let s = s.map_or((String::new(), 0.0), |s| (s.page(n, artist, t), s.frac())); let lit = (s.0.chars().count() as f32 * s.1).round() as usize; (left(&s.0, n), lit) };
+    let (a, b) = (text(Some(now.0), now.1), text(was.0, was.1));
+    let halo = g.halo.replace(l[0].halo);
+    for (i, (c, o)) in a.0.chars().zip(b.0.chars()).enumerate() { cell(g, [&l[(i >= a.1) as usize], &l[(i >= b.1) as usize]], flip, c, o, x + (w + gap) * i as f32, y, h) }
+    g.halo.set(halo);
+    row_w(n, h)
+}
 
 // ---------- avvisi ----------
 /// Testo dell'avviso in corso.
@@ -291,16 +364,32 @@ fn items(cfg: &Config, d: &Data) -> Vec<Item> {
     v.sort_by_key(|i| [0, 1, 2, 4, 5, 6, 8, 10, 12, 11, 3, 7, 9][i.id]);
     v
 }
+/// I dati in fila con il posto del brano (`None`): subito prima dell'orologio, che resta l'ultimo.
+fn queue(it: &[Item], music: bool) -> Vec<Option<&Item>> {
+    let mut v: Vec<_> = it.iter().map(Some).collect();
+    if music { v.insert(it.iter().position(|i| i.comp == CLOCK).unwrap_or(it.len()), None) }
+    v
+}
 /// Cambia solo quando cambia qualcosa di visibile: se è uguale non si ridisegna.
 pub fn compact_key(cfg: &Config, d: &Data) -> String {
     let s: String = items(cfg, d).iter().map(|i| format!("{}{} {} {:.0};", i.label, i.val, i.mm, i.frac.unwrap_or(0.0) * 100.0)).collect();
-    s + if d.ring { "!" } else { "" }
+    // Il brano avanza a passi: si ridisegna quando se ne vede uno. Solari scrive anche i minuti.
+    let m = song(cfg, d).map(|m| format!("{}\n{}{}{}{}", m.title, m.artist, m.playing, m.cover.is_some(), if cfg.theme == Solari { m.now() + &m.page(WIDE, false, &d.time) } else { format!("{:.0}", m.frac() * 72.0) })).unwrap_or_default();
+    s + &m + if d.ring { "!" } else { "" }
 }
 /// Larghezza delle tessere: più ampia quando ci sono minimo e massimo.
 fn tw(cfg: &Config) -> f32 { if cfg.show_mm() { 216.0 } else { 168.0 } }
 const TH: f32 = 48.0;
 /// Altezza delle palette nella HUD compatta.
 const FH: f32 = 36.0;
+/// Tessera della musica nella colonna; palette del titolo in Solari.
+const SH: f32 = 64.0;
+const WIDE: usize = 21;
+/// Posto per titolo e artista nella capsula, e per artista e minuti accanto alle palette.
+fn song_w(g: &Gfx, s: &Song, solari: bool) -> f32 {
+    if solari { return row_w(WIDE, FH) + 12.0 + g.width(&s.artist, Font::Bold, 15.0).max(g.width(&s.time(), Font::Bold, 13.0)).min(170.0) }
+    53.0 + g.width(&s.title, Font::FBold, 15.0).max(g.width(&s.artist, Font::FMed, 13.0)).min(190.0)
+}
 /// Numeri accanto a cui sta l'unità, invece dell'anello.
 fn unit(i: &Item) -> Option<&'static str> { match i.id { 0 => Some("fps"), 7 => Some("W"), PING => Some("ms"), CLOCKS.. => Some(i.label), _ => None }.map(|u| if i.alert { i.label } else { u }) }
 fn pill_w(g: &Gfx, i: &Item) -> f32 {
@@ -318,25 +407,47 @@ fn solari_w(g: &Gfx, i: &Item) -> f32 {
     row_w(cells(i), FH) + 8.0 + g.width(i.label, Font::Bold, 15.0).max(g.width(&i.mm, Font::Bold, 13.0))
 }
 pub fn compact_size(g: &Gfx, cfg: &Config, d: &Data) -> (f32, f32) {
-    let it = items(cfg, d);
-    if it.is_empty() { return (0.0, 0.0) }
-    let n = it.len() as f32;
+    let (it, m) = (items(cfg, d), song(cfg, d));
+    if it.is_empty() && m.is_none() { return (0.0, 0.0) }
+    let (n, one) = (it.len() as f32, m.is_some() as u32 as f32);
     match cfg.theme {
-        Blocchi if cfg.row => (tw(cfg) * n, TH),
-        Blocchi => (tw(cfg), TH * n),
-        Capsula => ((it.iter().map(|i| pill_w(g, i)).sum::<f32>() + 24.0 * (n - 1.0) + 50.0).ceil(), 60.0),
-        Solari => ((it.iter().map(|i| solari_w(g, i)).sum::<f32>() + 22.0 * (n - 1.0) + 28.0).ceil(), 60.0),
+        Blocchi if cfg.row => (tw(cfg) * (n + one), TH),
+        Blocchi => (tw(cfg), TH * n + SH * one),
+        Capsula => ((it.iter().map(|i| pill_w(g, i)).chain(m.map(|m| song_w(g, m, false))).sum::<f32>() + 24.0 * (n + one - 1.0) + 50.0).ceil(), 60.0),
+        // Il titolo ha una riga sua, che l'orologio chiude.
+        Solari => {
+            let line = |w: &[f32]| w.iter().sum::<f32>() + 22.0 * (w.len() as f32 - 1.0).max(0.0);
+            let (mut up, mut low) = (vec![], vec![]);
+            if let Some(m) = m { low.push(song_w(g, m, true)) }
+            for i in &it { if m.is_some() && i.comp == CLOCK { &mut low } else { &mut up }.push(solari_w(g, i)) }
+            ((line(&up).max(line(&low)) + 28.0).ceil(), if up.is_empty() || low.is_empty() { 60.0 } else { 108.0 })
+        }
     }
 }
 pub fn compact(g: &Gfx, cfg: &Config, d: &Data, old: &Data) {
     let p = cfg.palette();
     let a = 1.0 - cfg.clear as f32 / 100.0;
-    let it = items(cfg, d);
+    let (it, music) = (items(cfg, d), song(cfg, d));
     match cfg.theme {
         Blocchi => {
             let tw = tw(cfg);
-            for (k, i) in it.iter().enumerate() {
-                let (x, y) = if cfg.row { (tw * k as f32, 0.0) } else { (0.0, TH * k as f32) };
+            let mut at = (0.0, 0.0);
+            for i in queue(&it, music.is_some()) {
+                let (x, y) = at;
+                if cfg.row { at.0 += tw } else { at.1 += if i.is_some() { TH } else { SH } }
+                let Some(i) = i else {
+                    let Some(s) = music else { continue };
+                    let (c, full) = (p[SONG], (tw * s.frac()).round());
+                    let (h, one, two, big, small) = if cfg.row { (TH, 21.0, 38.0, 15.0, 13.0) } else { (SH, 28.0, 50.0, 18.0, 15.0) };
+                    g.rect_a(x, y, full, h, c, a);
+                    g.rect_a(x + full, y, tw - full, h, tint(c), a);
+                    let (t, halo) = face(c, cfg.clear);
+                    g.halo.set(halo);
+                    brief(g, &s.title, x + 12.0, y + one, tw - 24.0, Font::Bold, big, t);
+                    brief(g, &s.artist, x + 12.0, y + two, tw - if s.playing { 24.0 } else { 46.0 }, Font::Bold, small, t);
+                    if !s.playing { sign(g, 1, x + tw - 19.0, y + two - small * 0.36, small * 0.42, t) }
+                    continue;
+                };
                 if i.comp == CLOCK {
                     let c = if d.ring { ink(p[CLOCK]) } else { p[CLOCK] };
                     let (t, halo) = face(c, cfg.clear);
@@ -375,7 +486,16 @@ pub fn compact(g: &Gfx, cfg: &Config, d: &Data, old: &Data) {
             g.halo.set(halo);
             let digits = if cfg.clear >= 50 { t } else { digits_ink(p, p[BG]) };
             let mut x = 26.0;
-            for i in &it {
+            for i in queue(&it, music.is_some()) {
+                let Some(i) = i else {
+                    let Some(s) = music else { continue };
+                    g.ring(x + 22.0, 30.0, 19.5, 4.0, s.frac(), p[SONG], t);
+                    sign(g, !s.playing as usize, x + 22.0, 30.0, 6.5, t);
+                    brief(g, &s.title, x + 53.0, 27.0, 190.0, Font::FBold, 15.0, t);
+                    brief(g, &s.artist, x + 53.0, 43.5, 190.0, Font::FMed, 13.0, t);
+                    x += song_w(g, s, false) + 24.0;
+                    continue;
+                };
                 let wd = pill_w(g, i);
                 let small = if i.mm.is_empty() { (39.5, 35.5) } else { (25.0, 27.0) };
                 if i.comp == CLOCK { time_flaps(g, &plain(cfg, p[BG], digits, halo, a, 0.88 * a), d, false, x, 12.0, FH) }
@@ -402,15 +522,23 @@ pub fn compact(g: &Gfx, cfg: &Config, d: &Data, old: &Data) {
             let mut x = 14.0;
             for i in &it {
                 let wd = solari_w(g, i);
-                if i.comp == CLOCK { time_flaps(g, &solari(p, cfg.solid, CLOCK, cfg.clear, p[BG]), d, false, x, 12.0, FH) } else {
+                let (x0, y) = if music.is_some() && i.comp == CLOCK { (w - 14.0 - wd, h - 48.0) } else { (x, 12.0) };
+                if i.comp == CLOCK { time_flaps(g, &solari(p, cfg.solid, CLOCK, cfg.clear, p[BG]), d, false, x0, y, FH) } else {
                     let (n, l) = (cells(i), solari(p, cfg.solid, i.comp, cfg.clear, p[BG]));
                     let was = before.iter().find(|o| o.id == i.id).map_or(&i.val, |o| &o.val);
                     let lx = x + 8.0 + row(g, &l, d.flip, &right(&i.val, n), &right(was, n), x, 12.0, FH);
                     g.text(i.label, lx, if i.mm.is_empty() { 35.5 } else { 27.0 }, Font::Bold, 15.0, t, 1.0, Al::L);
                     if !i.mm.is_empty() { g.text(&i.mm, lx, 43.5, Font::Bold, 13.0, t, 1.0, Al::L); }
                 }
-                if i.alert || (i.comp == CLOCK && d.ring) { g.rect(x, 52.0, wd, 4.0, t) }
+                if i.alert || (i.comp == CLOCK && d.ring) { g.rect(x0, y + 40.0, wd, 4.0, t) }
                 x += wd + 22.0;
+            }
+            if let Some(s) = music {
+                let y = h - 48.0;
+                let x = 26.0 + title(g, (p, cfg.solid, cfg.clear, p[BG]), d.flip, (s, &d.time), (song(cfg, old), &old.time), WIDE, false, [14.0, y, FH]);
+                brief(g, &s.artist, x, y + 15.0, 170.0, Font::Bold, 15.0, t);
+                let tw = g.text(&s.time(), x, y + 31.5, Font::Bold, 13.0, t, 1.0, Al::L);
+                if !s.playing { sign(g, 1, x + tw + 14.0, y + 27.0, 5.5, t) }
             }
         }
     }
@@ -526,7 +654,17 @@ pub fn board(g: &Gfx, v: &View, x: f32, y: f32, h: f32, clear: u32, bg: u32, kee
     let (vh, a, b) = board_parts(h);
     let (p, was, dy) = (v.cfg.palette(), lines(v.cfg, v.old), ((vh - h) / 2.0).round());
     let mut y0 = y;
+    // Il brano è una riga come le altre, con le lettere che si colorano: la penultima, o l'ultima se non c'è l'orologio.
+    let mut music = song(v.cfg, v.d).filter(|_| keep(SONG));
+    let mut tune = |y0: &mut f32| if let Some(s) = music.take() {
+        let (l, was) = (solari(p, v.cfg.solid, SONG, clear, bg), song(v.cfg, v.old));
+        row(g, &l, v.d.flip, &left("♪", BOARD[0]), &left(if was.is_some() { "♪" } else { "" }, BOARD[0]), x, *y0 + dy, h);
+        row(g, &l, v.d.flip, &right(&s.short(), BOARD[1]), &right(&was.map(|s| s.short()).unwrap_or_default(), BOARD[1]), x + a, *y0, vh);
+        title(g, (p, v.cfg.solid, clear, bg), v.d.flip, (s, &v.d.time), (was, &v.old.time), BOARD[2], true, [x + a + b, *y0 + dy, h]);
+        *y0 += board_step(h);
+    };
     for (c, label, val, det) in lines(v.cfg, v.d).into_iter().filter(|l| keep(l.0)) {
+        if c == CLOCK { tune(&mut y0) }
         let l = solari(p, v.cfg.solid, c, clear, bg);
         let o = was.iter().find(|o| o.0 == c);
         let old = |i: usize| o.map_or("", |o| [&o.1, &o.2, &o.3][i]);
@@ -537,6 +675,7 @@ pub fn board(g: &Gfx, v: &View, x: f32, y: f32, h: f32, clear: u32, bg: u32, kee
         if alert_comp(v.d) == Some(c) || (c == CLOCK && v.d.ring) { g.rect(x, y0 + vh + 2.0, board_w(h), 4.0, ink(bg)) }
         y0 += board_step(h);
     }
+    tune(&mut y0);
     y0 - y
 }
 
@@ -592,17 +731,18 @@ const EH: f32 = 30.0;
 /// Spazio del ritmo dei fotogrammi in fondo.
 fn rhythm_h(cfg: &Config) -> f32 { if !cfg.rhythm { 0.0 } else { [40.0, 92.0, 76.0][cfg.theme as usize] } }
 pub fn expanded_size(cfg: &Config, d: &Data) -> (f32, f32) {
+    let one = song(cfg, d).is_some() as u32 as f32;
     let (w, h) = match cfg.theme {
-        Blocchi => (if cfg.show[TIME] { 1515.0 } else { 1232.0 }, 264.0),
-        Capsula => (640.0, if cfg.show[TIME] { 390.0 } else { 326.0 }),
-        Solari => (board_w(EH) + 36.0, lines(cfg, d).len() as f32 * board_step(EH) + 36.0 - 9.0),
+        Blocchi => (if cfg.show[TIME] { 1515.0 } else { 1232.0 }, 264.0 + SH * one),
+        Capsula => (640.0, if cfg.show[TIME] { 390.0 } else { 326.0 } + 64.0 * one),
+        Solari => (board_w(EH) + 36.0, (lines(cfg, d).len() as f32 + one) * board_step(EH) + 36.0 - 9.0),
     };
     (w, h + rhythm_h(cfg))
 }
 pub fn expanded(g: &Gfx, v: &View) {
     let (cfg, p, a) = (v.cfg, v.cfg.palette(), 1.0 - v.cfg.clear as f32 / 100.0);
     let ((w, h), rh) = (expanded_size(cfg, v.d), rhythm_h(cfg));
-    let (t, halo) = face(p[BG], cfg.clear);
+    let ((t, halo), music) = (face(p[BG], cfg.clear), song(cfg, v.d));
     match cfg.theme {
         Blocchi => {
             let mut x = 0.0;
@@ -611,8 +751,10 @@ pub fn expanded(g: &Gfx, v: &View) {
                 draw_block(g, b, p[b.comp], [x, 0.0, w, 264.0], if i == 0 { 84.0 } else { 62.0 }, 100.0, cfg.clear);
                 x += w;
             }
-            if cfg.show[TIME] { clock_block(g, v, [x, 0.0, 283.0, 264.0], cfg.clear) }
-            if rh > 0.0 && !g.redoing() { ribbon(g, &v.hist.beat, [0.0, 264.0, w, rh], p[GPU], a) }
+            // L'orologio chiude la fila a tutta altezza: la musica passa sotto gli altri.
+            if cfg.show[TIME] { clock_block(g, v, [x, 0.0, 283.0, h - rh], cfg.clear) }
+            if let Some(s) = music { strip(g, s, p[SONG], [0.0, 264.0, x, SH], cfg.clear, None) }
+            if rh > 0.0 && !g.redoing() { ribbon(g, &v.hist.beat, [0.0, h - rh, w, rh], p[GPU], a) }
         }
         Capsula => {
             g.rrect(0.0, 0.0, w, h, 34.0, p[BG], 0.92 * a);
@@ -645,8 +787,17 @@ pub fn expanded(g: &Gfx, v: &View) {
                 if warn == Some(*c) { g.rrect(x + 4.0, 304.0, 170.0, 5.0, 2.5, t, 1.0) }
             }
             if cfg.show[TIME] {
-                g.text(&clock_label(v.d), 30.0, 350.0, Font::FBold, 19.0, t, 1.0, Al::L);
-                time_flaps(g, &plain(cfg, p[BG], if cfg.clear >= 50 { t } else { digits_ink(p, p[BG]) }, halo, a, 0.92 * a), v.d, true, 610.0 - flaps_w(true, 44.0), 322.0, 44.0);
+                let y = h - rh - 68.0;
+                g.text(&clock_label(v.d), 30.0, y + 28.0, Font::FBold, 19.0, t, 1.0, Al::L);
+                time_flaps(g, &plain(cfg, p[BG], if cfg.clear >= 50 { t } else { digits_ink(p, p[BG]) }, halo, a, 0.92 * a), v.d, true, 610.0 - flaps_w(true, 44.0), y, 44.0);
+            }
+            if let Some(s) = music {
+                let y = 348.0;
+                g.ring(54.0, y, 21.5, 5.0, s.frac(), p[SONG], t);
+                sign(g, !s.playing as usize, 54.0, y, 7.0, t);
+                let tw = g.text(&s.time(), 610.0, y + 6.0, Font::FBold, 17.0, t, 1.0, Al::R);
+                brief(g, &s.title, 92.0, y - 3.0, 498.0 - tw, Font::FBold, 17.0, t);
+                brief(g, &s.artist, 92.0, y + 17.0, 498.0 - tw, Font::FMed, 15.0, t);
             }
             if rh > 0.0 && !g.redoing() { morse(g, &v.hist.beat, [34.0, h - rh + 2.0, 572.0, rh - 20.0], p[FPS], t) }
         }
@@ -674,7 +825,10 @@ mod tests {
             for x in flap_tones(c) { assert!(cr(x, ink(c)) >= 4.3 && x != c, "paletta di {c:06x}: {x:06x} {}", cr(x, ink(c))) }
             for clear in [0, 45, 50, 90] { let (t, (h, _)) = face(c, clear); assert!(cr(t, h) >= 4.3, "alone di {c:06x} al {clear}%: {}", cr(t, h)) }
             // Solari: palette di quel colore, cifre di quel colore, sfondo di quel colore.
-            for (p, solid) in [([c; 8], true), ([c, c, c, c, 0x0b0b0c, c, c, c], false), ([0xffd23f, 0xffffff, 0x111111, 0x7aa2ff, c, 0xffd23f, 0xc4a1ff, 0x6fd08c], false)] { for i in [FPS, CPU, NET, CLOCK] { for clear in [0, 60] {
+            for (p, solid) in [([c; 9], true), ([c, c, c, c, 0x0b0b0c, c, c, c, c], false), ([0xffd23f, 0xffffff, 0x111111, 0x7aa2ff, c, 0xffd23f, 0xc4a1ff, 0x6fd08c, 0xff9db0], false)] {
+                // Il titolo: parte suonata e parte che manca si leggono entrambe.
+                for l in played(&p, solid, 0, p[BG]) { for x in l.tones { assert!(cr(x, l.ink) >= 2.9, "titolo {c:06x} {solid}: {x:06x} {:06x} {}", l.ink, cr(x, l.ink)) } }
+                for i in [FPS, CPU, NET, CLOCK] { for clear in [0, 60] {
                 let l = solari(&p, solid, i, clear, p[BG]);
                 if clear == 0 { for x in l.tones { assert!(cr(x, l.ink) >= 4.3, "solari {c:06x} {solid} {i}: {x:06x} {:06x} {}", l.ink, cr(x, l.ink)) } }
                 else { assert!(cr(l.ink, l.halo.0) >= 4.3, "alone solari {c:06x} {solid} {i}") }
@@ -733,6 +887,29 @@ mod tests {
         let hot = Data { gpu_t: Some(101.0), gpu_w: Some(1000.0), vram: Some(23.0), ..d };
         let gpu = lines(&cfg, &hot).remove(1).3;
         assert!(gpu.ends_with("MHZ") && gpu.chars().count() <= BOARD[2], "{gpu}");
+    }
+    /// La musica si vede se la si vuole e se non è in pausa da un pezzo; quando manca la HUD è quella di sempre. Un titolo lungo non passa lo spazio che ha.
+    #[test]
+    fn musica_nella_hud() {
+        let g = Gfx::new(&crate::gfx::Res::new().unwrap()).unwrap();
+        let d = crate::demo::data(0);
+        let quiet = Data { song: d.song.clone().map(|s| Song { quiet: true, ..s }), ..d.clone() };
+        let long = Data { song: d.song.clone().map(|s| Song { title: "Un titolo lunghissimo ".repeat(6), artist: "Nomi e cognomi di tutta l'orchestra ".repeat(4), ..s }), ..d.clone() };
+        for theme in THEMES { for row in [false, true] {
+            let cfg = Config { theme, row, ..Default::default() };
+            let mut off = cfg.clone();
+            off.show[MUSIC] = false;
+            let size = |cfg: &Config, d: &Data| (compact_size(&g, cfg, d), expanded_size(cfg, d));
+            let none = Data { song: None, ..d.clone() };
+            assert!(size(&cfg, &d) != size(&off, &d) && size(&off, &d) == size(&cfg, &none) && size(&cfg, &quiet) == size(&cfg, &none), "{theme:?}");
+            // La musica sta sempre prima dell'orologio, che chiude la fila.
+            let it = items(&cfg, &d);
+            let q = queue(&it, true);
+            assert!(q[q.len() - 2].is_none() && q[q.len() - 1].is_some_and(|i| i.comp == CLOCK) && queue(&it[..2], true)[2].is_none() && queue(&it, false).len() == it.len());
+            assert!(compact_key(&cfg, &d) != compact_key(&cfg, &none) && compact_key(&off, &d) == compact_key(&cfg, &none));
+            assert!(size(&cfg, &long).0.0 <= size(&cfg, &none).0.0.max(row_w(WIDE, FH)) + 300.0, "{theme:?}");
+        } }
+        for w in [60.0, 150.0, 400.0] { for s in ["Breve", "Un titolo lunghissimo che non finisce mai, proprio mai", "とても長い曲のタイトルがここに入ります"] { assert!(brief(&g, s, 0.0, 0.0, w, Font::Bold, 18.0, 0) <= w + 1.0, "{s} in {w}") } }
     }
     #[test]
     fn timer_al_posto_dell_ora() {

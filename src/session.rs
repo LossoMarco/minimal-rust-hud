@@ -79,7 +79,8 @@ impl Summary {
         let h: [f32; 6] = nums(p[0], ';')?;
         let [day, held, game, fps] = p.get(1..5)? else { return None };
         Some(Summary { secs: h[0] as u32, avg: h[1], low: h[2], gpu: h[3], cpu: h[4], watt: h[5], fps: fps.split(',').filter_map(|x| x.parse().ok()).collect(), game: game.to_string(), day: nums(day, '-')?, held: nums(held, ',')?,
-            look: p.get(5).and_then(|s| s.split(',').map(|c| u32::from_str_radix(c, 16).ok().filter(|c| *c <= 0xffffff)).collect::<Option<Vec<_>>>()?.try_into().ok()).unwrap_or_default() })
+            // Le partite di prima non hanno il colore della musica.
+            look: p.get(5).and_then(|s| s.split(',').chain((s.matches(',').count() == 7).then_some("ff9db0")).map(|c| u32::from_str_radix(c, 16).ok().filter(|c| *c <= 0xffffff)).collect::<Option<Vec<_>>>()?.try_into().ok()).unwrap_or_default() })
     }
     /// Percentuali di `held`: la somma fa sempre 100. `None` se non c'è niente di registrato.
     pub fn held_pct(&self) -> Option<[u32; 3]> {
@@ -181,9 +182,11 @@ mod tests {
         let s = r.summary();
         assert!((s.avg - 98.0).abs() < 0.5 && (s.low - 50.0).abs() < 0.5, "{} {}", s.avg, s.low);
         assert!(s.watt == 280.0 && s.gpu == 64.0 && s.fps.len() < 240 && s.secs == 3000);
-        let s = Summary { look: [1, 2, 3, 0xffffff, 5, 6, 7, 8], ..s };
+        let s = Summary { look: [1, 2, 3, 0xffffff, 5, 6, 7, 8, 9], ..s };
         let p = Summary::parse(&s.render()).unwrap();
-        assert_eq!((p.look, Summary::parse("60;1;2;3;4;5|2026-1-2|0,0,0|x|1,2").unwrap().look), (s.look, [0; 8]));
+        assert_eq!((p.look, Summary::parse("60;1;2;3;4;5|2026-1-2|0,0,0|x|1,2").unwrap().look), (s.look, [0; 9]));
+        // Salvata prima che la musica avesse un colore.
+        assert_eq!(Summary::parse("60;1;2;3;4;5|2026-1-2|0,0,0|x|1,2|1,2,3,4,5,6,7,8").unwrap().look, [1, 2, 3, 4, 5, 6, 7, 8, 0xff9db0]);
         assert_eq!((p.fps, p.game.as_str(), p.day, p.held), (s.fps.clone(), "Prova   uno", s.day, [3000, 0, 0]));
         assert!(Summary::parse("").is_none() && Summary::parse("a;b\n").is_none() && Summary::parse("1;2;3;4;5;6|1-2|0,0,0|x|1").is_none());
     }

@@ -22,6 +22,8 @@ pub struct Data {
     pub old: Time, pub flip: f32,
     /// Timer: cifre al posto dell'ora (nuove e precedenti). `ring` mentre scade: colori invertiti.
     pub digits: Option<[[u8; 6]; 2]>, pub ring: bool,
+    /// Brano in corso su Spotify.
+    pub song: Option<crate::music::Song>,
     /// Avviso da mostrare adesso, nell'ordine di `config::ALERTS`.
     pub alert: Option<usize>,
 }

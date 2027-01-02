@@ -5,10 +5,11 @@ use std::error::Error;
 use x11rb::{connection::Connection, protocol::xproto::*, rust_connection::RustConnection};
 
 /// Codice di Windows, simbolo di X11, nome mostrato.
-const NAMED: [(u32, u32, &str); 31] = [
+const NAMED: [(u32, u32, &str); 33] = [
     (0x08, 0xff08, "Backspace"), (0x09, 0xff09, "Tab"), (0x0D, 0xff0d, "Enter"), (0x13, 0xff13, "Pause"), (0x1B, 0xff1b, "Esc"), (0x20, 0x20, "Space"), (0x21, 0xff55, "PgUp"), (0x22, 0xff56, "PgDn"), (0x23, 0xff57, "End"), (0x24, 0xff50, "Home"),
     (0x25, 0xff51, "←"), (0x26, 0xff52, "↑"), (0x27, 0xff53, "→"), (0x28, 0xff54, "↓"), (0x2C, 0xff61, "Print"), (0x2D, 0xff63, "Ins"), (0x2E, 0xffff, "Del"), (0x60, 0xffb0, "Num 0"), (0x61, 0xffb1, "Num 1"), (0x62, 0xffb2, "Num 2"), (0x63, 0xffb3, "Num 3"),
     (0x64, 0xffb4, "Num 4"), (0x65, 0xffb5, "Num 5"), (0x66, 0xffb6, "Num 6"), (0x67, 0xffb7, "Num 7"), (0x68, 0xffb8, "Num 8"), (0x69, 0xffb9, "Num 9"), (0x6A, 0xffaa, "Num *"), (0x6B, 0xffab, "Num +"), (0x6D, 0xffad, "Num -"), (0x6F, 0xffaf, "Num /"),
+    (0xBC, 0x2c, ","), (0xBE, 0x2e, "."),
 ];
 pub fn name(vk: u32) -> Option<String> { NAMED.iter().find(|k| k.0 == vk).map(|k| k.2.to_string()) }
 fn from_sym(s: u32) -> Option<u32> {
@@ -35,6 +36,8 @@ impl Keys {
     }
     /// Codice di Windows di un tasto. Con alfabeti non latini vale la lettera latina dello stesso tasto.
     pub fn vk(&self, code: u8) -> Option<u32> { self.syms.chunks_exact(self.per.max(1)).nth(code.checked_sub(self.first)? as usize)?.iter().find_map(|s| from_sym(*s)) }
+    /// Volume, pausa, brano precedente e successivo.
+    pub fn media(&self, code: u8) -> bool { code.checked_sub(self.first).and_then(|i| self.syms.chunks_exact(self.per.max(1)).nth(i as usize)).is_some_and(|r| r.iter().any(|s| (0x1008_ff11..=0x1008_ff17).contains(s) || *s == 0x1008_ff31)) }
     fn code(&self, vk: u32) -> Option<u8> {
         let rows = || self.syms.chunks_exact(self.per.max(1)).enumerate();
         // Prima chi ha il tasto senza combinazioni, poi chiunque lo abbia.

@@ -1,5 +1,5 @@
 //! Che gioco è: nome e colori, ricavati solo da file già sul disco (Steam, Xbox, icona del programma). Niente rete.
-use crate::config::{Palette, BG, CLOCK, CPU, FPS, GPU, NET, RAM, WATT};
+use crate::config::{Palette, BG, CLOCK, CPU, FPS, GPU, NET, RAM, SONG, WATT};
 use crate::ui::{contrast, ink, mix};
 use std::{fs, path::{Path, PathBuf}};
 use crate::sys::image::{description, icon, pixels, steam_root};
@@ -130,21 +130,21 @@ fn readable(c: u32, bg: u32) -> u32 { (0..=20).map(|k| mix(c, ink(bg), k as f32 
 /// la sua tinta va sugli FPS e il resto tiene i colori scelti dall'utente (`own`).
 pub fn palettes(t: &Tints, own: &[Palette; 3]) -> [Palette; 3] {
     let on = |c| readable(c, t.bg);
-    let mut out = [[0; 8]; 3];
+    let mut out = [[0; 9]; 3];
     if t.rich {
         let [a, b, c, d] = t.pick;
         for (o, f) in out.iter_mut().zip([&(|c| c) as &dyn Fn(u32) -> u32, &on, &on]) { 
             (o[FPS], o[GPU], o[CPU], o[RAM], o[WATT], o[BG]) = (f(t.light), f(a), f(b), f(c), f(d), t.bg);
-            // Il ping è una versione chiara della tinta principale.
-            (o[NET], o[CLOCK]) = (f(mix(a, t.light, 0.5)), f(d));
+            // Il ping è una versione chiara della tinta principale, la musica della seconda.
+            (o[NET], o[CLOCK], o[SONG]) = (f(mix(a, t.light, 0.5)), f(d), f(mix(b, t.light, 0.5)));
         }
         out[1][CLOCK] = on(t.light);
     } else {
         out[0] = own[0];
         (out[0][FPS], out[0][BG]) = (t.pick[0], t.bg);
-        out[1] = [on(t.pick[0]); 8];
-        out[2] = [on(t.light); 8];
-        for i in [FPS, WATT, CLOCK] { out[2][i] = on(t.pick[0]) }
+        out[1] = [on(t.pick[0]); 9];
+        out[2] = [on(t.light); 9];
+        for i in [FPS, WATT, CLOCK, SONG] { out[2][i] = on(t.pick[0]) }
         out[1][CLOCK] = on(t.light);
         (out[1][BG], out[2][BG]) = (t.bg, t.bg);
     }
@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(palettes(&m, &own)[0][GPU], own[0][GPU]);
         // In bianco e nero non c'è niente da prendere.
         assert_eq!(tints(&stripes(&[[0, 0, 0], [128, 128, 128], [255, 255, 255]])), None);
-        for t in [t, m, MINECRAFT] { for p in &palettes(&t, &own)[1..] { for i in [FPS, GPU, CPU, RAM, WATT, NET, CLOCK] { assert!(contrast(p[i], p[BG]) >= 4.5, "{p:x?}") } } }
+        for t in [t, m, MINECRAFT] { for p in &palettes(&t, &own)[1..] { for i in [FPS, GPU, CPU, RAM, WATT, NET, CLOCK, SONG] { assert!(contrast(p[i], p[BG]) >= 4.5, "{p:x?}") } } }
     }
     #[test]
     fn percorsi() {
